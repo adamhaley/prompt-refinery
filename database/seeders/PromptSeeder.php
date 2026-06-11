@@ -35,6 +35,10 @@ class PromptSeeder extends Seeder
      */
     private function createCodeReviewAssistant(): void
     {
+        if ($this->slugExists('code-review-assistant')) {
+            return;
+        }
+
         $id = (string) Str::uuid();
 
         PromptAggregate::retrieve($id)->create(
@@ -140,6 +144,10 @@ PROMPT,
      */
     private function createCustomerSupportAgent(): void
     {
+        if ($this->slugExists('customer-support-agent')) {
+            return;
+        }
+
         $id = (string) Str::uuid();
 
         PromptAggregate::retrieve($id)->create(
@@ -204,6 +212,10 @@ PROMPT,
      */
     private function createSqlQueryBuilder(): void
     {
+        if ($this->slugExists('sql-query-builder')) {
+            return;
+        }
+
         $id = (string) Str::uuid();
 
         PromptAggregate::retrieve($id)->create(
@@ -274,6 +286,10 @@ PROMPT,
      */
     private function createEmailComposer(): void
     {
+        if ($this->slugExists('email-composer')) {
+            return;
+        }
+
         $id = (string) Str::uuid();
 
         PromptAggregate::retrieve($id)->create(
@@ -314,6 +330,10 @@ PROMPT,
      */
     private function createMeetingSummarizer(): void
     {
+        if ($this->slugExists('meeting-summarizer')) {
+            return;
+        }
+
         $id = (string) Str::uuid();
 
         PromptAggregate::retrieve($id)->create(
@@ -362,6 +382,10 @@ PROMPT,
      */
     private function createDocumentationGenerator(): void
     {
+        if ($this->slugExists('documentation-generator')) {
+            return;
+        }
+
         $id = (string) Str::uuid();
 
         PromptAggregate::retrieve($id)->create(
@@ -424,6 +448,10 @@ PROMPT,
      */
     private function createImageAltTextGenerator(): void
     {
+        if ($this->slugExists('image-alt-text-generator')) {
+            return;
+        }
+
         $id = (string) Str::uuid();
 
         PromptAggregate::retrieve($id)->create(
@@ -461,6 +489,10 @@ PROMPT,
      */
     private function createChangelogWriter(): void
     {
+        if ($this->slugExists('changelog-writer')) {
+            return;
+        }
+
         $id = (string) Str::uuid();
 
         PromptAggregate::retrieve($id)->create(
@@ -497,6 +529,10 @@ PROMPT,
      */
     private function createContentSafetyClassifier(): void
     {
+        if ($this->slugExists('content-safety-classifier')) {
+            return;
+        }
+
         $id = (string) Str::uuid();
 
         PromptAggregate::retrieve($id)->create(
@@ -535,6 +571,11 @@ PROMPT,
         )->persist();
 
         PromptAggregate::retrieve($id)->archive(archivedBy: $this->userId)->persist();
+    }
+
+    private function slugExists(string $slug): bool
+    {
+        return Prompt::where('slug', $slug)->exists();
     }
 
     private function activate(string $promptId): void
