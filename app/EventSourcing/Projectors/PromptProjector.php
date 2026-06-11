@@ -18,9 +18,11 @@ use Spatie\EventSourcing\EventHandlers\Projectors\Projector;
 
 class PromptProjector extends Projector
 {
-    public function onPromptCreated(PromptCreated $event, string $aggregateUuid): void
+    public function onPromptCreated(PromptCreated $event): void
     {
-        $prompt = Prompt::create([
+        $aggregateUuid = $event->aggregateRootUuid();
+
+        Prompt::create([
             'id' => $aggregateUuid,
             'name' => $event->name,
             'slug' => $event->slug,
@@ -62,8 +64,10 @@ class PromptProjector extends Projector
         ]);
     }
 
-    public function onPromptVersionCreated(PromptVersionCreated $event, string $aggregateUuid): void
+    public function onPromptVersionCreated(PromptVersionCreated $event): void
     {
+        $aggregateUuid = $event->aggregateRootUuid();
+
         PromptVersion::create([
             'id' => $event->versionId,
             'prompt_id' => $aggregateUuid,
@@ -86,8 +90,10 @@ class PromptProjector extends Projector
         ]);
     }
 
-    public function onPromptVersionRestored(PromptVersionRestored $event, string $aggregateUuid): void
+    public function onPromptVersionRestored(PromptVersionRestored $event): void
     {
+        $aggregateUuid = $event->aggregateRootUuid();
+
         PromptVersion::create([
             'id' => $event->newVersionId,
             'prompt_id' => $aggregateUuid,
@@ -111,8 +117,10 @@ class PromptProjector extends Projector
         ]);
     }
 
-    public function onPromptBranchCreated(PromptBranchCreated $event, string $aggregateUuid): void
+    public function onPromptBranchCreated(PromptBranchCreated $event): void
     {
+        $aggregateUuid = $event->aggregateRootUuid();
+
         PromptBranch::create([
             'prompt_id' => $aggregateUuid,
             'name' => $event->branchName,
@@ -121,8 +129,10 @@ class PromptProjector extends Projector
         ]);
     }
 
-    public function onPromptMetadataUpdated(PromptMetadataUpdated $event, string $aggregateUuid): void
+    public function onPromptMetadataUpdated(PromptMetadataUpdated $event): void
     {
+        $aggregateUuid = $event->aggregateRootUuid();
+
         Prompt::where('id', $aggregateUuid)->update([
             'name' => $event->name,
             'slug' => $event->slug,
@@ -140,16 +150,20 @@ class PromptProjector extends Projector
         }
     }
 
-    public function onPromptArchived(PromptArchived $event, string $aggregateUuid): void
+    public function onPromptArchived(PromptArchived $event): void
     {
+        $aggregateUuid = $event->aggregateRootUuid();
+
         Prompt::where('id', $aggregateUuid)->update([
             'status' => PromptStatus::Archived,
             'updated_by' => $event->archivedBy,
         ]);
     }
 
-    public function onPromptReactivated(PromptReactivated $event, string $aggregateUuid): void
+    public function onPromptReactivated(PromptReactivated $event): void
     {
+        $aggregateUuid = $event->aggregateRootUuid();
+
         Prompt::where('id', $aggregateUuid)->update([
             'status' => PromptStatus::Active,
             'updated_by' => $event->reactivatedBy,
