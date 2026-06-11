@@ -11,6 +11,7 @@ use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class PromptsTable
 {
@@ -58,8 +59,14 @@ class PromptsTable
 
                 SelectFilter::make('categories')
                     ->label('Category')
-                    ->relationship('categories', 'category')
-                    ->options(collect(AdapterCategory::cases())->mapWithKeys(fn (AdapterCategory $c) => [$c->value => $c->label()])),
+                    ->options(collect(AdapterCategory::cases())->mapWithKeys(fn (AdapterCategory $c) => [$c->value => $c->label()]))
+                    ->query(fn (Builder $query, array $data): Builder => $query->when(
+                        $data['value'] ?? null,
+                        fn (Builder $query, string $value): Builder => $query->whereHas(
+                            'categories',
+                            fn (Builder $query) => $query->where('category', $value)
+                        )
+                    )),
             ])
             ->recordActions([
                 ViewAction::make(),
