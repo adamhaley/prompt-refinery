@@ -1,7 +1,7 @@
 # PRD / Project Plan
 ## Project: Prompt Repository + Iteration Lab
 ## Stack: Laravel + Filament
-## Status: Draft for coding agent execution
+## Status: Phases 1–4 built; Phases 5–9 (primitive library and composition) drafted 2026-12-18
 
 ---
 
@@ -19,6 +19,10 @@ Users will be able to:
 - organize prompts by adapter category
 - test prompt versions against connected AI services
 - compare outputs across adapters and runs
+- save generated files (SVG, PNG, video) as artifacts of a test run
+- promote approved outputs into a library of reusable design primitives
+- define versioned style specs that constrain how primitives are generated
+- compose primitives into composite outputs (OG cards, UI components, scenes) through layout prompts, and render them to final files
 
 The system’s two first-class resources are:
 - Prompts
@@ -31,6 +35,8 @@ Adapters represent connected AI services or model endpoints and belong to one of
 - video
 
 Prompts are versioned and architected using event sourcing so that every meaningful edit becomes part of the permanent history of the prompt aggregate.
+
+From Phase 5 on, the app is also a design primitive pipeline. It treats generated visuals the way good engineering treats code: small, validated primitives with a strict contract, composed by deterministic layout code, iterated by changing the layout and not the pixels. See section 25.
 
 ---
 
@@ -76,17 +82,18 @@ This is not just a CRUD app. It is a prompt lifecycle system.
 
 # 4. Non-Goals (Phase 1)
 
-The following are explicitly out of scope for initial release unless otherwise noted:
+The following were out of scope for the initial release. Phases 5–9 bring three of them into scope, marked below.
+
 - real-time collaborative editing
 - full team commenting and annotations
-- automated prompt scoring/evals
+- automated prompt scoring/evals (in scope from Phase 9 as advisory AI critique; a human still decides)
 - dataset management for eval suites
-- scheduled or batch prompt test jobs
+- scheduled or batch prompt test jobs (batch variant generation is in scope from Phase 6; scheduling stays out)
 - public prompt marketplace
 - semantic search over prompt history
 - complex branching graphs visualization like GitHub desktop
 - multi-tenant billing/subscriptions
-- prompt execution orchestration beyond direct test runs
+- prompt execution orchestration beyond direct test runs (composition is in scope from Phase 8)
 
 ---
 
@@ -175,6 +182,31 @@ A Test Run should capture:
 - error payload if failed
 - user who initiated run
 - timestamp
+- output artifacts (files), from Phase 5
+
+## 5.6 Artifact
+A file a test run produced: an SVG, PNG, WebP, MP4, HTML document or similar. An artifact records its storage path, MIME type, dimensions (and duration for video), file size and a content hash. Artifacts are immutable. A test run can produce several (for example four image variants).
+
+## 5.7 Primitive Type
+A contract that a kind of primitive must meet, such as "icon", "spot illustration", "texture" or "hero photo". It defines:
+- allowed formats (e.g. SVG only)
+- aspect ratio and size bounds
+- padding/margin rules
+- palette constraints (from the style spec)
+- background rule (e.g. transparent required)
+- post-processing steps run before validation: SVG optimizing, background removal, color quantizing, resizing, format conversion
+- validation checks run after post-processing
+
+A primitive type also has a layer: 1 for primitives generated directly, 2+ for primitives that are themselves composites of lower layers.
+
+## 5.8 Primitive
+An approved artifact promoted into the library under a primitive type. A primitive keeps full provenance: the artifact, the test run, the prompt version, the adapter, the style spec version and the post-processing applied. From that record it can be regenerated or traced. Primitives are immutable; replacing one means promoting a new one and retiring the old. A primitive can come from any adapter category: an SVG icon may come from a coding or chat model writing SVG, not only from an image model.
+
+## 5.9 Style Spec
+The versioned definition of a visual direction: palette, typography, spacing scale, texture/finish notes, things to avoid, and a set of hand-picked reference images. Prompts that generate primitives reference a style spec version, which is injected into the rendered request. The style spec is the visual equivalent of a curated example codebase plus coding guidelines: structure keeps output consistent, the references and spec make it good.
+
+## 5.10 Composite
+A final or intermediate output assembled from primitives. A composite is produced by a layout prompt: a prompt version run against a coding adapter whose variables include primitive slots (e.g. `{{icon}}`, `{{background}}`) and plain values (headline, dimensions). The model writes layout code (HTML/Tailwind, SVG, or a canvas/video scene); the app renders it with a headless renderer to an artifact. Composites are iterated by branching the layout prompt or swapping bound primitives, then re-rendering, never by editing pixels. An approved composite can be promoted as a primitive of a higher layer (e.g. a card component used inside a page layout).
 
 ---
 
@@ -187,7 +219,7 @@ Creates and iterates on prompts, tests them, and manages versions.
 Configures adapters, credentials, provider settings, and access rules.
 
 ## 6.3 Reviewer (future-ready)
-Inspects prompt history and test results, but may not edit adapters.
+Inspects prompt history and test results, but may not edit adapters. From Phase 6, reviewers approve or reject outputs for promotion into the primitive library.
 
 Phase 1 can ship with a simple user model plus roles/permissions scaffold.
 
@@ -227,6 +259,25 @@ Phase 1 can ship with a simple user model plus roles/permissions scaffold.
 - As a user, I can supply test variables/inputs
 - As a user, I can review the output, metadata, and raw response
 - As a user, I can compare multiple test runs for the same prompt version across adapters
+
+## Primitive Library
+- As a user, I can see the files a test run produced and download them
+- As a user, I can generate several variants of a primitive in one batch
+- As a user, I can promote a test run's artifact to a primitive of a given type, and the system runs post-processing and contract validation first
+- As a user, I can browse the library by type, layer, style spec and tags
+- As a user, I can open a primitive and see exactly which prompt version, adapter and style spec made it
+- As a user, I can retire a primitive without deleting it
+
+## Style Specs
+- As a user, I can create and version a style spec with palette, typography, spacing, avoid-list and reference images
+- As a user, I can attach a style spec version to a generation prompt
+
+## Composition
+- As a user, I can write a layout prompt with primitive slots and plain variables
+- As a user, I can bind primitives to the slots and run the layout prompt against a coding adapter
+- As a user, I can see the generated layout code and the rendered result side by side
+- As a user, I can re-render with a different primitive bound to a slot without regenerating anything
+- As a user, I can promote an approved composite to a higher-layer primitive
 
 ---
 
@@ -318,6 +369,7 @@ The Test Run resource must support:
 - store success/failure state
 - display normalized result
 - compare runs
+- list and preview output artifacts (from Phase 5)
 
 Fields:
 - id
@@ -555,6 +607,12 @@ Each adapter should normalize results into a common result object where possible
 - latency
 - provider identifiers
 
+## 12.5 Real Drivers and File Outputs (Phase 5)
+Phases 1–4 shipped with `MockAdapterDriver` only. Phase 5 adds real drivers behind the same contract, starting with one image adapter and one coding/chat adapter. `AdapterExecutionResult` gains a list of output artifacts; the executor stores each file on the configured disk and creates an Artifact record linked to the test run. Text-only adapters keep using `normalized_output`.
+
+## 12.6 Renderers (Phase 8)
+A renderer turns layout code into an artifact: HTML/SVG through a headless browser at a fixed viewport and device scale, and later canvas/video scenes. Renderers are deterministic: the same layout code and bound primitives produce the same output. Renderers are separate from adapters because they call no model.
+
 ---
 
 # 13. Data Model (Conceptual)
@@ -577,8 +635,23 @@ Provider integration configurations
 ## test_runs
 Execution history
 
-## media_artifacts (optional)
-Stores generated image/video file references
+## artifacts
+Files produced by test runs and renders: path, MIME type, dimensions, duration, size, content hash (replaces the optional `media_artifacts`)
+
+## primitive_types
+Contracts: formats, size/aspect bounds, padding, background rule, post-processing steps, validation checks, layer
+
+## primitives
+Promoted artifacts with provenance (artifact, test run, prompt version, adapter, style spec version), status (active/retired), tags
+
+## style_specs / style_spec_versions
+Versioned visual direction and its reference images (see open question on reusing the Prompt aggregate)
+
+## composites / composite_bindings
+A render of a layout prompt's output, with which primitive filled each slot and the resulting artifact
+
+## reviews
+Approve/reject decisions and notes on artifacts and composites, by user, plus advisory AI critiques (Phase 9)
 
 ## tags / pivot tables (optional)
 Prompt categorization
@@ -686,6 +759,26 @@ Mitigation:
 - never expose secrets in Filament tables
 - support masked fields and secure config handling
 
+## 17.6 Taste Doesn't Come From Structure
+Clean primitives on a grid can still be generic. Composed LLM layouts drift to a default look.
+Mitigation:
+- style specs with hand-picked references are required for generation prompts
+- promotion is a human decision; AI critique is advisory only
+- keep the library small and curated rather than large
+
+## 17.7 Provider Cost and Rate Limits
+Batch variant generation and re-renders can get expensive.
+Mitigation:
+- record cost per test run (already captured) and show totals per prompt and per batch
+- re-rendering a composite with swapped primitives calls the renderer, not a model
+- cap batch size per run
+
+## 17.8 Renderer Environment
+Headless rendering needs a browser binary and fonts on the server.
+Mitigation:
+- bundle the fonts the style specs use
+- pin the renderer version so output stays reproducible
+
 ---
 
 # 18. Recommended Technical Approach
@@ -746,6 +839,35 @@ Conventional CRUD domains:
 - snapshots/performance tuning
 - better lineage visualization
 
+## Phase 5 — Real Adapters and Artifacts
+- one real image adapter driver and one real coding/chat adapter driver
+- artifacts table and storage; executor saves output files
+- test run UI previews artifacts (image, SVG, video)
+
+## Phase 6 — Primitive Library
+- primitive types with contracts, post-processing and validation
+- promote artifact → primitive, with provenance
+- batch variant generation (N variants per run)
+- approve/reject review on artifacts
+- library browser by type, layer, style spec, tags
+
+## Phase 7 — Style Specs
+- versioned style specs with reference images
+- generation prompts reference a style spec version, injected into the rendered request
+
+## Phase 8 — Composition
+- primitive slot variables in layout prompts
+- composite runs: bind primitives, run against a coding adapter, render to artifact
+- side-by-side layout code and render
+- re-render with swapped primitives without a model call
+- promote composite → higher-layer primitive
+
+## Phase 9 — Review and Critique
+- advisory multimodal critique of renders against the style spec
+- run comparison across composites and layout prompt branches
+
+First milestone across Phases 5–8: one image adapter, one primitive type (SVG icon), one style spec and one composite (an OG card) working end to end.
+
 ---
 
 # 20. Open Questions for Product Owner
@@ -762,6 +884,10 @@ These should be resolved early:
 - Should branching be lightweight labels or a full version tree model from day one?
 - Should restoring a version always create a new version, or do we ever allow “set active pointer” behavior? Recommendation: always create a new version.
 - Do we need provider/model-level overrides inside adapters?
+- Should a style spec be a Prompt with a `kind` (reusing the aggregate, versioning and branching) or its own aggregate? Recommendation: reuse the Prompt aggregate with a kind field; it already has everything versioning needs.
+- Which image provider first, and which headless renderer (Browsershot, Playwright)?
+- Should promotion be event-sourced (a `PrimitivePromoted` event) or a conventional append-only table? Recommendation: append-only table with provenance columns, per 17.1.
+- Where do artifacts live in production: local disk or object storage?
 
 ---
 
@@ -815,11 +941,29 @@ Build the application with the following architectural principles:
 - Prompt detail view shows active version, history, branches, and test runs
 - Version history supports restore and branch actions
 
+## Artifacts (Phase 5)
+- A run against a real image adapter stores its output files as artifacts
+- Artifacts show in the test run view and can be downloaded
+
+## Primitives (Phase 6)
+- An artifact can be promoted only if it passes its primitive type's post-processing and validation
+- A primitive shows the prompt version, adapter and style spec version that produced it
+- Retiring a primitive hides it from the library without deleting it
+
+## Style Specs (Phase 7)
+- Style specs are versioned; prompts reference a specific version
+- The referenced spec appears in the test run's rendered request
+
+## Composition (Phase 8)
+- A layout prompt with primitive slots can be run with bound primitives and rendered to an artifact
+- Swapping a bound primitive and re-rendering calls no model
+- A composite can be promoted to a higher-layer primitive
+
 ---
 
 # 23. One-Sentence Product Definition
 
-A Laravel Filament app that gives teams a Git-like system for prompt creation, versioning, branching, rollback, and adapter-based AI testing across chat, coding, image, and video providers.
+A Laravel Filament app that gives teams a Git-like system for prompt creation, versioning, branching, rollback, and adapter-based AI testing across chat, coding, image, and video providers, and that turns approved outputs into a versioned library of design primitives composed into final visuals by layout code.
 
 ---
 
@@ -846,6 +990,7 @@ Use standard Eloquent tables as read models for:
 - `prompt_branches` — named lines of development within a prompt's version tree
 - `test_runs` — execution history for each prompt version / adapter pairing
 - `adapters` — provider integration configurations
+- `artifacts`, `primitive_types`, `primitives`, `composites`, `reviews` — conventional tables for the primitive pipeline (Phases 5–9)
 
 These tables are projected by Spatie projectors listening to domain events from the Prompt aggregate. Filament resources query these tables directly for all list, detail, filter, and search interactions.
 
@@ -856,3 +1001,15 @@ These tables are projected by Spatie projectors listening to domain events from 
 - Spatie Laravel Event Sourcing handles the aggregate root, event store, projectors, and reactors — no need to build this infrastructure yourself.
 - This is the simplest architecture that satisfies all first-class requirements without overengineering.
 
+---
+
+# 25. Primitive Library and Composition: Design Principles
+
+1. Generate small and constrained: one primitive per run, under a style spec, never a whole finished visual in one pass.
+2. Every primitive meets a typed contract (format, size, padding, background, palette) before it enters the library.
+3. Post-process programmatically before validation, never by hand-editing.
+4. Keep generation (high-entropy, model-driven) separate from orchestration (deterministic layout code plus a renderer).
+5. Iterate on the layout and the bindings, not the pixels: branch the layout prompt or swap a primitive, then re-render.
+6. Provenance is mandatory: every primitive and composite traces back to the prompt version, adapter and style spec that made it.
+7. Taste comes from the style spec's references and human review; AI critique is advisory.
+8. Composites can become primitives of a higher layer, so libraries build up in layers.
