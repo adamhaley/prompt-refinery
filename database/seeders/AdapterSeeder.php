@@ -152,6 +152,16 @@ class AdapterSeeder extends Seeder
                 'supports_code' => true,
             ],
 
+            // ─── Mock ─────────────────────────────────────────────────────
+            [
+                'name' => 'Mock Image Generator',
+                'slug' => 'mock-image-generator',
+                'category' => 'image',
+                'provider' => 'Mock',
+                'config' => ['model' => 'mock-image-1'],
+                'supports_images' => true,
+            ],
+
         ];
 
         foreach ($adapters as $adapter) {
