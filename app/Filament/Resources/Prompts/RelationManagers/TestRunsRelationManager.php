@@ -12,6 +12,8 @@ use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\View;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
@@ -56,8 +58,26 @@ class TestRunsRelationManager extends RelationManager
                     ->label('Latency')
                     ->suffix(' ms'),
 
+                TextColumn::make('model')
+                    ->label('Model')
+                    ->placeholder('—'),
+
+                TextColumn::make('token_usage_input')
+                    ->label('Input Tokens')
+                    ->numeric(),
+
                 TextColumn::make('token_usage_output')
-                    ->label('Output Tokens'),
+                    ->label('Output Tokens')
+                    ->numeric(),
+
+                TextColumn::make('estimated_cost')
+                    ->label('Est. Cost')
+                    ->prefix('$')
+                    ->formatStateUsing(fn ($state): ?string => $state === null ? null : number_format((float) $state, 6)),
+
+                TextColumn::make('artifacts_count')
+                    ->label('Artifacts')
+                    ->counts('artifacts'),
 
                 TextColumn::make('created_at')
                     ->label('Run At')
@@ -118,7 +138,9 @@ class TestRunsRelationManager extends RelationManager
 
                         Notification::make()
                             ->title($title)
-                            ->body("Latency: {$testRun->latency_ms}ms | Tokens: {$testRun->token_usage_output}")
+                            ->body('Latency: '.$testRun->latency_ms.'ms | Tokens: '.$testRun->token_usage_output
+                                .' | Cost: $'.number_format((float) $testRun->estimated_cost, 6)
+                                .' | Model: '.($testRun->model ?? '—'))
                             ->{$status}()
                             ->send();
                     }),
@@ -159,6 +181,30 @@ class TestRunsRelationManager extends RelationManager
                                 ->required()
                                 ->native(false)
                                 ->live(),
+
+                            View::make('filament.test-runs.compare')
+                                ->viewData(function (Get $get): array {
+                                    $ids = [$get('run_a_id'), $get('run_b_id')];
+
+                                    if (in_array(null, $ids, true) || in_array('', $ids, true)) {
+                                        return ['runA' => null, 'runB' => null];
+                                    }
+
+                                    /** @var Prompt $prompt */
+                                    $prompt = $this->ownerRecord;
+
+                                    $runs = $prompt->testRuns()
+                                        ->with(['adapter', 'artifacts'])
+                                        ->whereKey($ids)
+                                        ->get()
+                                        ->keyBy('id');
+
+                                    return [
+                                        'runA' => $runs->get($ids[0]),
+                                        'runB' => $runs->get($ids[1]),
+                                    ];
+                                })
+                                ->columnSpanFull(),
                         ];
                     })
                     ->fillForm(fn () => []),

@@ -28,6 +28,10 @@ class TestRunInfolist
 
                         TextEntry::make('adapter.name')->label('Adapter'),
 
+                        TextEntry::make('model')
+                            ->label('Model')
+                            ->placeholder('—'),
+
                         TextEntry::make('latency_ms')
                             ->label('Latency')
                             ->suffix(' ms'),
@@ -44,14 +48,17 @@ class TestRunInfolist
                             ->prefix('v'),
 
                         TextEntry::make('token_usage_input')
-                            ->label('Input Tokens'),
+                            ->label('Input Tokens')
+                            ->numeric(),
 
                         TextEntry::make('token_usage_output')
-                            ->label('Output Tokens'),
+                            ->label('Output Tokens')
+                            ->numeric(),
 
                         TextEntry::make('estimated_cost')
                             ->label('Est. Cost')
-                            ->prefix('$'),
+                            ->prefix('$')
+                            ->formatStateUsing(fn ($state): ?string => $state === null ? null : number_format((float) $state, 6)),
 
                         TextEntry::make('initiator.name')
                             ->label('Run By'),
