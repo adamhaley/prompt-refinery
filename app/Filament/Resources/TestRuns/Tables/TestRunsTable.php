@@ -51,6 +51,26 @@ class TestRunsTable
                     ->suffix(' ms')
                     ->sortable(),
 
+                TextColumn::make('model')
+                    ->label('Model')
+                    ->placeholder('—')
+                    ->toggleable(),
+
+                TextColumn::make('token_usage_input')
+                    ->label('Input Tokens')
+                    ->numeric()
+                    ->sortable(),
+
+                TextColumn::make('estimated_cost')
+                    ->label('Est. Cost')
+                    ->prefix('$')
+                    ->formatStateUsing(fn ($state): ?string => $state === null ? null : number_format((float) $state, 6))
+                    ->sortable(),
+
+                TextColumn::make('artifacts_count')
+                    ->label('Artifacts')
+                    ->counts('artifacts'),
+
                 TextColumn::make('initiator.name')
                     ->label('Run By')
                     ->toggleable(),

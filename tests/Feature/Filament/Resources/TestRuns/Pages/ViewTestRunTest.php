@@ -89,4 +89,19 @@ class ViewTestRunTest extends TestCase
             ->assertOk()
             ->assertDontSee('Artifacts');
     }
+
+    public function test_model_and_cost_are_shown(): void
+    {
+        $testRun = $this->createTestRun([
+            'model' => 'view-model-z',
+            'estimated_cost' => 0.004200,
+            'token_usage_input' => 12345,
+        ]);
+
+        Livewire::test(ViewTestRun::class, ['record' => $testRun->getRouteKey()])
+            ->assertOk()
+            ->assertSee('view-model-z')
+            ->assertSee('$0.004200')
+            ->assertSee('12,345');
+    }
 }
