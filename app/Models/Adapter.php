@@ -3,12 +3,15 @@
 namespace App\Models;
 
 use App\Enums\AdapterCategory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Adapter extends Model
 {
+    use HasFactory;
+
     protected $fillable = [
         'name',
         'slug',
