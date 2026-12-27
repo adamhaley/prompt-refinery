@@ -23,7 +23,8 @@ class TestRunSeeder extends Seeder
 
     public function run(AdapterExecutor $executor): void
     {
-        $user = User::where('email', 'test@example.com')->first();
+        $user = User::query()->where('email', 'test@example.com')->first()
+            ?? User::query()->orderBy('id')->first();
 
         if (! $user) {
             return;
