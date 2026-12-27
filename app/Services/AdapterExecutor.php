@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Actions\StoreArtifactAction;
 use App\Adapters\MockAdapterDriver;
 use App\Contracts\AdapterDriverInterface;
 use App\Contracts\AdapterExecutionResult;
@@ -28,11 +29,12 @@ class AdapterExecutor
         try {
             $driver = $this->resolveDriver($adapter);
             $result = $driver->execute($adapter, $version);
-            $this->applyResult($testRun, $result);
+            $this->applyResult($testRun, $result, $adapter);
+            $this->storeOutputFiles($testRun, $result);
         } catch (\Throwable $e) {
             $this->applyResult($testRun, AdapterExecutionResult::failure(
                 errorMessage: $e->getMessage(),
-            ));
+            ), $adapter);
         }
 
         return $testRun->fresh();
@@ -48,13 +50,23 @@ class AdapterExecutor
             }
         }
 
-        return new MockAdapterDriver;
+        return app(MockAdapterDriver::class);
     }
 
-    private function applyResult(TestRun $testRun, AdapterExecutionResult $result): void
+    private function storeOutputFiles(TestRun $testRun, AdapterExecutionResult $result): void
+    {
+        $storeArtifact = app(StoreArtifactAction::class);
+
+        foreach ($result->outputFiles as $file) {
+            $storeArtifact($testRun, $file->filename, $file->mimeType, $file->contents);
+        }
+    }
+
+    private function applyResult(TestRun $testRun, AdapterExecutionResult $result, Adapter $adapter): void
     {
         $testRun->update([
             'status' => $result->status,
+            'model' => $result->model ?? $adapter->config['model'] ?? null,
             'normalized_output' => $result->normalizedOutput,
             'rendered_request' => $result->renderedRequest,
             'raw_response' => $result->rawResponse,

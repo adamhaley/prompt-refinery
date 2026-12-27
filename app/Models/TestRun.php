@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\TestRunStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class TestRun extends Model
 {
@@ -12,6 +13,7 @@ class TestRun extends Model
         'prompt_id',
         'prompt_version_id',
         'adapter_id',
+        'model',
         'initiated_by',
         'rendered_request',
         'raw_response',
@@ -52,5 +54,10 @@ class TestRun extends Model
     public function initiator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'initiated_by');
+    }
+
+    public function artifacts(): HasMany
+    {
+        return $this->hasMany(Artifact::class);
     }
 }

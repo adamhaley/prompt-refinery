@@ -4,22 +4,43 @@ namespace App\Adapters;
 
 use App\Contracts\AdapterDriverInterface;
 use App\Contracts\AdapterExecutionResult;
+use App\Contracts\AdapterOutputFile;
 use App\Enums\AdapterCategory;
 use App\Models\Adapter;
 use App\Models\PromptVersion;
 
 class MockAdapterDriver implements AdapterDriverInterface
 {
+    /**
+     * Per-million-token prices in USD, plus a flat per-run fee.
+     *
+     * @var array<string, array{input: float, output: float, flat: float}>
+     */
+    private const PRICING = [
+        'chat' => ['input' => 3.0, 'output' => 15.0, 'flat' => 0.0],
+        'coding' => ['input' => 3.0, 'output' => 15.0, 'flat' => 0.0],
+        'image' => ['input' => 3.0, 'output' => 15.0, 'flat' => 0.04],
+        'video' => ['input' => 0.0, 'output' => 0.0, 'flat' => 0.50],
+    ];
+
+    private const PLACEHOLDER_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+    public function __construct(private bool $simulateDelay = true) {}
+
     public function execute(Adapter $adapter, PromptVersion $version): AdapterExecutionResult
     {
         $start = microtime(true);
+        $model = $this->modelName($adapter);
 
         $renderedRequest = $this->buildRequest($adapter, $version);
 
-        // Simulate a short delay
-        usleep(random_int(200_000, 800_000));
+        $delayMs = random_int(200, 800);
 
-        $latencyMs = (int) ((microtime(true) - $start) * 1000);
+        if ($this->simulateDelay) {
+            usleep($delayMs * 1000);
+        }
+
+        $latencyMs = max($delayMs, (int) ((microtime(true) - $start) * 1000));
 
         $output = $this->generateMockOutput($adapter, $version);
         $inputTokens = str_word_count(implode(' ', array_filter([
@@ -27,14 +48,15 @@ class MockAdapterDriver implements AdapterDriverInterface
             $version->user_prompt_template,
             $version->developer_prompt,
         ])));
-        $outputTokens = str_word_count($output);
+        $inputTokens = max(1, $inputTokens);
+        $outputTokens = max(1, str_word_count($output));
 
         return AdapterExecutionResult::success(
             normalizedOutput: $output,
             renderedRequest: $renderedRequest,
             rawResponse: [
                 'id' => 'mock-'.uniqid(),
-                'model' => $adapter->provider.'/mock-model',
+                'model' => $model,
                 'object' => 'chat.completion',
                 'choices' => [
                     [
@@ -52,7 +74,27 @@ class MockAdapterDriver implements AdapterDriverInterface
             latencyMs: $latencyMs,
             tokenUsageInput: $inputTokens,
             tokenUsageOutput: $outputTokens,
-            estimatedCost: round(($inputTokens * 0.000003) + ($outputTokens * 0.000015), 6),
+            estimatedCost: $this->calculateCost($adapter, $inputTokens, $outputTokens),
+            model: $model,
+            outputFiles: $this->generateOutputFiles($adapter, $version),
+        );
+    }
+
+    private function modelName(Adapter $adapter): string
+    {
+        return $adapter->config['model'] ?? strtolower($adapter->provider).'/mock-model';
+    }
+
+    private function calculateCost(Adapter $adapter, int $inputTokens, int $outputTokens): float
+    {
+        $category = $adapter->category instanceof AdapterCategory ? $adapter->category : AdapterCategory::from($adapter->category);
+        $pricing = self::PRICING[$category->value];
+
+        return round(
+            $pricing['flat']
+            + ($inputTokens * $pricing['input'] / 1_000_000)
+            + ($outputTokens * $pricing['output'] / 1_000_000),
+            6,
         );
     }
 
@@ -84,7 +126,7 @@ class MockAdapterDriver implements AdapterDriverInterface
         }
 
         return [
-            'model' => $adapter->provider.'/mock-model',
+            'model' => $this->modelName($adapter),
             'messages' => $messages,
             'max_tokens' => 1024,
             'temperature' => 0.7,
@@ -113,5 +155,73 @@ class MockAdapterDriver implements AdapterDriverInterface
     private function mockCodingResponse(PromptVersion $version): string
     {
         return "```php\n// Mock coding response for: ".($version->title ?? 'prompt')."\n// In production, the AI model would generate real code here.\nfunction mockGeneratedFunction(): string\n{\n    return 'Hello from mock!';\n}\n```";
+    }
+
+    /**
+     * @return array<int, AdapterOutputFile>
+     */
+    private function generateOutputFiles(Adapter $adapter, PromptVersion $version): array
+    {
+        $category = $adapter->category instanceof AdapterCategory ? $adapter->category : AdapterCategory::from($adapter->category);
+        $title = (string) ($version->title ?? 'Untitled prompt');
+
+        return match ($category) {
+            AdapterCategory::Image => [
+                new AdapterOutputFile('mock-image.png', 'image/png', $this->placeholderPng()),
+                new AdapterOutputFile('mock-image.svg', 'image/svg+xml', $this->titleSvg($title)),
+            ],
+            AdapterCategory::Coding => [
+                new AdapterOutputFile('mock-output.svg', 'image/svg+xml', $this->iconSvg()),
+                new AdapterOutputFile('index.html', 'text/html', $this->htmlDocument($title)),
+            ],
+            default => [],
+        };
+    }
+
+    private function placeholderPng(): string
+    {
+        if (function_exists('imagecreatetruecolor')) {
+            $image = imagecreatetruecolor(64, 64);
+
+            if ($image !== false) {
+                imagefill($image, 0, 0, (int) imagecolorallocate($image, 79, 70, 229));
+                ob_start();
+                imagepng($image);
+                $png = (string) ob_get_clean();
+
+                if ($png !== '') {
+                    return $png;
+                }
+            }
+        }
+
+        return base64_decode(self::PLACEHOLDER_PNG);
+    }
+
+    private function titleSvg(string $title): string
+    {
+        $escaped = htmlspecialchars($title, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+
+        return '<?xml version="1.0" encoding="UTF-8"?>'."\n"
+            .'<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">'
+            .'<rect width="400" height="200" fill="#4f46e5"/>'
+            .'<text x="200" y="105" font-family="sans-serif" font-size="20" fill="#ffffff" text-anchor="middle">'.$escaped.'</text>'
+            .'</svg>';
+    }
+
+    private function iconSvg(): string
+    {
+        return '<?xml version="1.0" encoding="UTF-8"?>'."\n"
+            .'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">'
+            .'<rect width="64" height="64" rx="12" fill="#0f766e"/>'
+            .'<path d="M24 20 12 32l12 12M40 20l12 12-12 12" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
+            .'</svg>';
+    }
+
+    private function htmlDocument(string $title): string
+    {
+        $escaped = htmlspecialchars($title, ENT_QUOTES, 'UTF-8');
+
+        return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>{$escaped}</title>\n</head>\n<body>\n<h1>{$escaped}</h1>\n<p>Mock generated page for this prompt version.</p>\n</body>\n</html>\n";
     }
 }

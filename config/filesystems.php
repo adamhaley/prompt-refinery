@@ -15,6 +15,8 @@ return [
 
     'default' => env('FILESYSTEM_DISK', 'local'),
 
+    'artifacts_disk' => env('ARTIFACTS_DISK', 'artifacts'),
+
     /*
     |--------------------------------------------------------------------------
     | Filesystem Disks
@@ -44,6 +46,13 @@ return [
             'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/storage',
             'visibility' => 'public',
             'throw' => false,
+            'report' => false,
+        ],
+
+        'artifacts' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/artifacts'),
+            'throw' => true,
             'report' => false,
         ],
 
