@@ -4,6 +4,7 @@ namespace App\Filament\Resources\TestRuns\Schemas;
 
 use App\Enums\TestRunStatus;
 use Filament\Infolists\Components\TextEntry;
+use Filament\Infolists\Components\ViewEntry;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 
@@ -71,6 +72,15 @@ class TestRunInfolist
                             ->label('Error')
                             ->color('danger')
                             ->visible(fn ($record) => $record->status === TestRunStatus::Failed)
+                            ->columnSpanFull(),
+                    ]),
+
+                Section::make('Artifacts')
+                    ->visible(fn ($record): bool => $record->artifacts->isNotEmpty())
+                    ->schema([
+                        ViewEntry::make('artifacts')
+                            ->hiddenLabel()
+                            ->view('filament.test-runs.artifacts')
                             ->columnSpanFull(),
                     ]),
 
