@@ -67,4 +67,69 @@ class MockAdapterDriverTest extends TestCase
         $this->assertSame('gpt-test', $result->rawResponse['model']);
         $this->assertSame('gpt-test', $result->renderedRequest['model']);
     }
+
+    /**
+     * @return iterable<string, array{AdapterCategory, list<string>, list<string>}>
+     */
+    public static function fileCategories(): iterable
+    {
+        yield 'chat' => [AdapterCategory::Chat, [], []];
+        yield 'video' => [AdapterCategory::Video, [], []];
+        yield 'image' => [AdapterCategory::Image, ['mock-image.png', 'mock-image.svg'], ['image/png', 'image/svg+xml']];
+        yield 'coding' => [AdapterCategory::Coding, ['mock-output.svg', 'index.html'], ['image/svg+xml', 'text/html']];
+    }
+
+    /**
+     * @param  list<string>  $filenames
+     * @param  list<string>  $mimeTypes
+     */
+    #[Test]
+    #[DataProvider('fileCategories')]
+    public function it_returns_output_files_per_category(AdapterCategory $category, array $filenames, array $mimeTypes): void
+    {
+        $adapter = \Database\Factories\AdapterFactory::new()->create(['category' => $category]);
+        $result = (new MockAdapterDriver(false))->execute($adapter, $this->createPromptVersion());
+
+        $this->assertCount(count($filenames), $result->outputFiles);
+        $this->assertSame($filenames, array_map(fn ($file) => $file->filename, $result->outputFiles));
+        $this->assertSame($mimeTypes, array_map(fn ($file) => $file->mimeType, $result->outputFiles));
+
+        foreach ($result->outputFiles as $file) {
+            if ($file->mimeType === 'image/png') {
+                $this->assertNotFalse(getimagesizefromstring($file->contents));
+            }
+
+            if ($file->mimeType === 'image/svg+xml') {
+                $this->assertNotFalse(simplexml_load_string($file->contents));
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{AdapterCategory}>
+     */
+    public static function titledCategories(): iterable
+    {
+        yield 'image' => [AdapterCategory::Image];
+        yield 'coding' => [AdapterCategory::Coding];
+    }
+
+    #[Test]
+    #[DataProvider('titledCategories')]
+    public function it_escapes_the_version_title_in_output_files(AdapterCategory $category): void
+    {
+        $adapter = \Database\Factories\AdapterFactory::new()->create(['category' => $category]);
+        $version = $this->createPromptVersion();
+        $version->title = '<script>alert(1)</script>';
+        $result = (new MockAdapterDriver(false))->execute($adapter, $version);
+
+        $titled = array_filter($result->outputFiles, fn ($file) => in_array($file->filename, ['mock-image.svg', 'index.html'], true));
+
+        $this->assertCount(1, $titled);
+
+        foreach ($titled as $file) {
+            $this->assertStringNotContainsString('<script>', $file->contents);
+            $this->assertStringContainsString('&lt;script&gt;', $file->contents);
+        }
+    }
 }
