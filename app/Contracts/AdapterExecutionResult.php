@@ -16,6 +16,7 @@ class AdapterExecutionResult
         public readonly ?int $tokenUsageOutput,
         public readonly ?float $estimatedCost,
         public readonly ?string $errorMessage,
+        public readonly ?string $model = null,
     ) {}
 
     public static function success(
@@ -26,6 +27,7 @@ class AdapterExecutionResult
         ?int $tokenUsageInput = null,
         ?int $tokenUsageOutput = null,
         ?float $estimatedCost = null,
+        ?string $model = null,
     ): self {
         return new self(
             status: TestRunStatus::Completed,
@@ -37,6 +39,7 @@ class AdapterExecutionResult
             tokenUsageOutput: $tokenUsageOutput,
             estimatedCost: $estimatedCost,
             errorMessage: null,
+            model: $model,
         );
     }
 
@@ -44,6 +47,7 @@ class AdapterExecutionResult
         string $errorMessage,
         array $renderedRequest = [],
         int $latencyMs = 0,
+        ?string $model = null,
     ): self {
         return new self(
             status: TestRunStatus::Failed,
@@ -55,6 +59,7 @@ class AdapterExecutionResult
             tokenUsageOutput: null,
             estimatedCost: null,
             errorMessage: $errorMessage,
+            model: $model,
         );
     }
 }

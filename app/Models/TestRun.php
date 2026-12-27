@@ -13,6 +13,7 @@ class TestRun extends Model
         'prompt_id',
         'prompt_version_id',
         'adapter_id',
+        'model',
         'initiated_by',
         'rendered_request',
         'raw_response',

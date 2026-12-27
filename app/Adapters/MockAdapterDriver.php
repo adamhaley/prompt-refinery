@@ -10,16 +10,34 @@ use App\Models\PromptVersion;
 
 class MockAdapterDriver implements AdapterDriverInterface
 {
+    /**
+     * Per-million-token prices in USD, plus a flat per-run fee.
+     *
+     * @var array<string, array{input: float, output: float, flat: float}>
+     */
+    private const PRICING = [
+        'chat' => ['input' => 3.0, 'output' => 15.0, 'flat' => 0.0],
+        'coding' => ['input' => 3.0, 'output' => 15.0, 'flat' => 0.0],
+        'image' => ['input' => 3.0, 'output' => 15.0, 'flat' => 0.04],
+        'video' => ['input' => 0.0, 'output' => 0.0, 'flat' => 0.50],
+    ];
+
+    public function __construct(private bool $simulateDelay = true) {}
+
     public function execute(Adapter $adapter, PromptVersion $version): AdapterExecutionResult
     {
         $start = microtime(true);
+        $model = $this->modelName($adapter);
 
         $renderedRequest = $this->buildRequest($adapter, $version);
 
-        // Simulate a short delay
-        usleep(random_int(200_000, 800_000));
+        $delayMs = random_int(200, 800);
 
-        $latencyMs = (int) ((microtime(true) - $start) * 1000);
+        if ($this->simulateDelay) {
+            usleep($delayMs * 1000);
+        }
+
+        $latencyMs = max($delayMs, (int) ((microtime(true) - $start) * 1000));
 
         $output = $this->generateMockOutput($adapter, $version);
         $inputTokens = str_word_count(implode(' ', array_filter([
@@ -27,14 +45,15 @@ class MockAdapterDriver implements AdapterDriverInterface
             $version->user_prompt_template,
             $version->developer_prompt,
         ])));
-        $outputTokens = str_word_count($output);
+        $inputTokens = max(1, $inputTokens);
+        $outputTokens = max(1, str_word_count($output));
 
         return AdapterExecutionResult::success(
             normalizedOutput: $output,
             renderedRequest: $renderedRequest,
             rawResponse: [
                 'id' => 'mock-'.uniqid(),
-                'model' => $adapter->provider.'/mock-model',
+                'model' => $model,
                 'object' => 'chat.completion',
                 'choices' => [
                     [
@@ -52,7 +71,26 @@ class MockAdapterDriver implements AdapterDriverInterface
             latencyMs: $latencyMs,
             tokenUsageInput: $inputTokens,
             tokenUsageOutput: $outputTokens,
-            estimatedCost: round(($inputTokens * 0.000003) + ($outputTokens * 0.000015), 6),
+            estimatedCost: $this->calculateCost($adapter, $inputTokens, $outputTokens),
+            model: $model,
+        );
+    }
+
+    private function modelName(Adapter $adapter): string
+    {
+        return $adapter->config['model'] ?? strtolower($adapter->provider).'/mock-model';
+    }
+
+    private function calculateCost(Adapter $adapter, int $inputTokens, int $outputTokens): float
+    {
+        $category = $adapter->category instanceof AdapterCategory ? $adapter->category : AdapterCategory::from($adapter->category);
+        $pricing = self::PRICING[$category->value];
+
+        return round(
+            $pricing['flat']
+            + ($inputTokens * $pricing['input'] / 1_000_000)
+            + ($outputTokens * $pricing['output'] / 1_000_000),
+            6,
         );
     }
 
@@ -84,7 +122,7 @@ class MockAdapterDriver implements AdapterDriverInterface
         }
 
         return [
-            'model' => $adapter->provider.'/mock-model',
+            'model' => $this->modelName($adapter),
             'messages' => $messages,
             'max_tokens' => 1024,
             'temperature' => 0.7,
