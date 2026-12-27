@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Actions\StoreArtifactAction;
 use App\Adapters\MockAdapterDriver;
 use App\Contracts\AdapterDriverInterface;
 use App\Contracts\AdapterExecutionResult;
@@ -29,6 +30,7 @@ class AdapterExecutor
             $driver = $this->resolveDriver($adapter);
             $result = $driver->execute($adapter, $version);
             $this->applyResult($testRun, $result, $adapter);
+            $this->storeOutputFiles($testRun, $result);
         } catch (\Throwable $e) {
             $this->applyResult($testRun, AdapterExecutionResult::failure(
                 errorMessage: $e->getMessage(),
@@ -49,6 +51,15 @@ class AdapterExecutor
         }
 
         return app(MockAdapterDriver::class);
+    }
+
+    private function storeOutputFiles(TestRun $testRun, AdapterExecutionResult $result): void
+    {
+        $storeArtifact = app(StoreArtifactAction::class);
+
+        foreach ($result->outputFiles as $file) {
+            $storeArtifact($testRun, $file->filename, $file->mimeType, $file->contents);
+        }
     }
 
     private function applyResult(TestRun $testRun, AdapterExecutionResult $result, Adapter $adapter): void

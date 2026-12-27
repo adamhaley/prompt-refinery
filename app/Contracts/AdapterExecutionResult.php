@@ -17,6 +17,8 @@ class AdapterExecutionResult
         public readonly ?float $estimatedCost,
         public readonly ?string $errorMessage,
         public readonly ?string $model = null,
+        /** @var list<AdapterOutputFile> */
+        public readonly array $outputFiles = [],
     ) {}
 
     public static function success(
@@ -28,6 +30,7 @@ class AdapterExecutionResult
         ?int $tokenUsageOutput = null,
         ?float $estimatedCost = null,
         ?string $model = null,
+        array $outputFiles = [],
     ): self {
         return new self(
             status: TestRunStatus::Completed,
@@ -40,6 +43,7 @@ class AdapterExecutionResult
             estimatedCost: $estimatedCost,
             errorMessage: null,
             model: $model,
+            outputFiles: $outputFiles,
         );
     }
 
