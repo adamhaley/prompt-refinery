@@ -69,7 +69,7 @@ class PrimitiveTypeResourceTest extends TestCase
             ->call('create')
             ->assertHasFormErrors(['aspect_ratio']);
 
-        $this->assertDatabaseCount('primitive_types', 0);
+        $this->assertDatabaseMissing('primitive_types', ['slug' => 'bad']);
     }
 
     public function test_requires_name_and_mime_types(): void

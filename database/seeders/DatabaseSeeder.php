@@ -26,5 +26,6 @@ class DatabaseSeeder extends Seeder
         $this->call(AdapterSeeder::class);
         $this->call(PromptSeeder::class);
         $this->call(TestRunSeeder::class);
+        $this->call(PrimitiveSeeder::class);
     }
 }
