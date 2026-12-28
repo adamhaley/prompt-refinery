@@ -3,10 +3,13 @@
 namespace App\Filament\Resources\Primitives;
 
 use App\Filament\Resources\Primitives\Pages\ListPrimitives;
+use App\Filament\Resources\Primitives\Pages\ViewPrimitive;
+use App\Filament\Resources\Primitives\Schemas\PrimitiveInfolist;
 use App\Filament\Resources\Primitives\Tables\PrimitivesTable;
 use App\Models\Primitive;
 use BackedEnum;
 use Filament\Resources\Resource;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 
@@ -19,6 +22,11 @@ class PrimitiveResource extends Resource
     protected static ?string $navigationLabel = 'Primitive Library';
 
     protected static ?int $navigationSort = 6;
+
+    public static function infolist(Schema $schema): Schema
+    {
+        return PrimitiveInfolist::configure($schema);
+    }
 
     public static function table(Table $table): Table
     {
@@ -34,6 +42,7 @@ class PrimitiveResource extends Resource
     {
         return [
             'index' => ListPrimitives::route('/'),
+            'view' => ViewPrimitive::route('/{record}'),
         ];
     }
 }

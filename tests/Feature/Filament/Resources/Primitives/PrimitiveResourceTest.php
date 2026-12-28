@@ -4,6 +4,7 @@ namespace Tests\Feature\Filament\Resources\Primitives;
 
 use App\Enums\PrimitiveStatus;
 use App\Filament\Resources\Primitives\Pages\ListPrimitives;
+use App\Filament\Resources\Primitives\PrimitiveResource;
 use App\Models\Primitive;
 use App\Models\PrimitiveType;
 use App\Models\User;
@@ -79,5 +80,19 @@ class PrimitiveResourceTest extends TestCase
         Livewire::test(ListPrimitives::class)
             ->filterTable('status', PrimitiveStatus::Retired->value)
             ->assertActionHidden(TestAction::make('retire')->table($retired));
+    }
+
+    public function test_table_rows_link_to_view_page(): void
+    {
+        $primitive = Primitive::factory()->create();
+
+        $this->assertSame(
+            PrimitiveResource::getUrl('view', ['record' => $primitive]),
+            PrimitiveResource::getUrl('view', ['record' => $primitive->getRouteKey()]),
+        );
+
+        Livewire::test(ListPrimitives::class)
+            ->assertTableActionExists('retire')
+            ->assertSeeHtml(PrimitiveResource::getUrl('view', ['record' => $primitive]));
     }
 }
