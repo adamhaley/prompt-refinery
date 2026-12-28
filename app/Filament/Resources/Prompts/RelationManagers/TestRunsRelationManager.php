@@ -10,6 +10,7 @@ use App\Models\PromptVersion;
 use App\Services\AdapterExecutor;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Utilities\Get;
@@ -37,6 +38,10 @@ class TestRunsRelationManager extends RelationManager
                 TextColumn::make('promptVersion.version_number')
                     ->label('Version')
                     ->prefix('v'),
+
+                TextColumn::make('variant_index')
+                    ->label('Variant')
+                    ->placeholder('—'),
 
                 TextColumn::make('adapter.name')
                     ->label('Adapter'),
@@ -121,26 +126,51 @@ class TestRunsRelationManager extends RelationManager
                                 )
                                 ->required()
                                 ->native(false),
+
+                            TextInput::make('variants')
+                                ->label('Variants')
+                                ->numeric()
+                                ->default(1)
+                                ->minValue(1)
+                                ->maxValue((int) config('refinery.max_batch_variants'))
+                                ->required(),
                         ];
                     })
                     ->action(function (array $data): void {
                         $version = PromptVersion::findOrFail($data['prompt_version_id']);
                         $adapter = Adapter::findOrFail($data['adapter_id']);
 
-                        $testRun = app(AdapterExecutor::class)->run(
+                        $requested = (int) ($data['variants'] ?? 1);
+
+                        $runs = app(AdapterExecutor::class)->runBatch(
                             adapter: $adapter,
                             version: $version,
                             initiatedBy: auth()->id(),
+                            variants: $requested,
                         );
 
-                        $status = $testRun->status === TestRunStatus::Completed ? 'success' : 'danger';
-                        $title = $testRun->status === TestRunStatus::Completed ? 'Test run completed' : 'Test run failed';
+                        $total = max(1, min($requested, (int) config('refinery.max_batch_variants')));
+                        $completed = $runs->where('status', TestRunStatus::Completed)->count();
+
+                        if ($total > 1) {
+                            Notification::make()
+                                ->title("{$completed} of {$total} variants completed")
+                                ->{$completed === $total ? 'success' : 'danger'}()
+                                ->send();
+
+                            return;
+                        }
+
+                        $testRun = $runs->first();
+                        $succeeded = $testRun?->status === TestRunStatus::Completed;
+                        $status = $succeeded ? 'success' : 'danger';
+                        $title = $succeeded ? 'Test run completed' : 'Test run failed';
 
                         Notification::make()
                             ->title($title)
-                            ->body('Latency: '.$testRun->latency_ms.'ms | Tokens: '.$testRun->token_usage_output
-                                .' | Cost: $'.number_format((float) $testRun->estimated_cost, 6)
-                                .' | Model: '.($testRun->model ?? '—'))
+                            ->body('Latency: '.$testRun?->latency_ms.'ms | Tokens: '.$testRun?->token_usage_output
+                                .' | Cost: $'.number_format((float) $testRun?->estimated_cost, 6)
+                                .' | Model: '.($testRun?->model ?? '—'))
                             ->{$status}()
                             ->send();
                     }),
