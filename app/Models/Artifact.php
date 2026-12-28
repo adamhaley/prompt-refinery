@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ArtifactReviewStatus;
 use Database\Factories\ArtifactFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -23,6 +24,9 @@ class Artifact extends Model
         'checksum',
         'width',
         'height',
+        'review_status',
+        'reviewed_by',
+        'reviewed_at',
     ];
 
     /**
@@ -34,12 +38,19 @@ class Artifact extends Model
             'size_bytes' => 'integer',
             'width' => 'integer',
             'height' => 'integer',
+            'review_status' => ArtifactReviewStatus::class,
+            'reviewed_at' => 'datetime',
         ];
     }
 
     public function testRun(): BelongsTo
     {
         return $this->belongsTo(TestRun::class);
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
     }
 
     public function isImage(): bool

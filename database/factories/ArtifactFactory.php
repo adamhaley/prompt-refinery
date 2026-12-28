@@ -2,7 +2,9 @@
 
 namespace Database\Factories;
 
+use App\Enums\ArtifactReviewStatus;
 use App\Models\Artifact;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
@@ -28,5 +30,23 @@ class ArtifactFactory extends Factory
             'width' => null,
             'height' => null,
         ];
+    }
+
+    public function approved(): static
+    {
+        return $this->state(fn (): array => [
+            'review_status' => ArtifactReviewStatus::Approved,
+            'reviewed_by' => User::factory(),
+            'reviewed_at' => now(),
+        ]);
+    }
+
+    public function rejected(): static
+    {
+        return $this->state(fn (): array => [
+            'review_status' => ArtifactReviewStatus::Rejected,
+            'reviewed_by' => User::factory(),
+            'reviewed_at' => now(),
+        ]);
     }
 }
