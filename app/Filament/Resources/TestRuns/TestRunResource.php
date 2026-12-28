@@ -4,6 +4,7 @@ namespace App\Filament\Resources\TestRuns;
 
 use App\Filament\Resources\TestRuns\Pages\ListTestRuns;
 use App\Filament\Resources\TestRuns\Pages\ViewTestRun;
+use App\Filament\Resources\TestRuns\RelationManagers\ArtifactsRelationManager;
 use App\Filament\Resources\TestRuns\Schemas\TestRunInfolist;
 use App\Filament\Resources\TestRuns\Tables\TestRunsTable;
 use App\Models\TestRun;
@@ -35,7 +36,9 @@ class TestRunResource extends Resource
 
     public static function getRelations(): array
     {
-        return [];
+        return [
+            ArtifactsRelationManager::class,
+        ];
     }
 
     public static function getPages(): array
