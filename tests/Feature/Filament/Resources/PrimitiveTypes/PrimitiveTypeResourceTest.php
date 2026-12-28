@@ -82,7 +82,7 @@ class PrimitiveTypeResourceTest extends TestCase
 
     public function test_edits_a_primitive_type(): void
     {
-        $type = PrimitiveType::factory()->create();
+        $type = PrimitiveType::factory()->create(['post_processing_steps' => ['optimize_svg']]);
 
         Livewire::test(EditPrimitiveType::class, ['record' => $type->getRouteKey()])
             ->assertFormSet(['name' => 'SVG icon'])

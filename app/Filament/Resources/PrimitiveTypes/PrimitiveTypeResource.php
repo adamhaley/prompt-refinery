@@ -20,7 +20,7 @@ class PrimitiveTypeResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedSquares2x2;
 
-    protected static ?string $navigationLabel = 'PrimitiveTypes';
+    protected static ?string $navigationLabel = 'Primitive Types';
 
     protected static ?int $navigationSort = 5;
 
