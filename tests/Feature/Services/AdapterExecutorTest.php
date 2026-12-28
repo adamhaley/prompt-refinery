@@ -158,4 +158,62 @@ class AdapterExecutorTest extends TestCase
         $this->assertSame(TestRunStatus::Failed, $run->status);
         $this->assertSame('Disk full', $run->error_message);
     }
+
+    #[Test]
+    public function it_runs_a_batch_sharing_a_batch_id(): void
+    {
+        $adapter = AdapterFactory::new()->create();
+        $runs = app(AdapterExecutor::class)->runBatch($adapter, $this->createPromptVersion(), User::factory()->create()->id, 3);
+
+        $this->assertCount(3, $runs);
+        $this->assertSame([1, 2, 3], $runs->pluck('variant_index')->all());
+        $this->assertCount(1, $runs->pluck('batch_id')->unique());
+        $this->assertNotNull($runs->first()->batch_id);
+    }
+
+    #[Test]
+    public function it_clamps_batch_variants_to_the_configured_range(): void
+    {
+        config(['refinery.max_batch_variants' => 4]);
+        $adapter = AdapterFactory::new()->create();
+        $version = $this->createPromptVersion();
+        $userId = User::factory()->create()->id;
+
+        $this->assertCount(4, app(AdapterExecutor::class)->runBatch($adapter, $version, $userId, 99));
+        $this->assertCount(1, app(AdapterExecutor::class)->runBatch($adapter, $version, $userId, 0));
+    }
+
+    #[Test]
+    public function it_keeps_running_variants_when_one_fails(): void
+    {
+        $this->app->bind(MockAdapterDriver::class, fn () => new class(false) extends MockAdapterDriver
+        {
+            public static int $calls = 0;
+
+            public function execute(Adapter $adapter, PromptVersion $version): AdapterExecutionResult
+            {
+                if (++self::$calls === 2) {
+                    throw new \RuntimeException('Boom');
+                }
+
+                return parent::execute($adapter, $version);
+            }
+        });
+        $adapter = AdapterFactory::new()->create();
+        $runs = app(AdapterExecutor::class)->runBatch($adapter, $this->createPromptVersion(), User::factory()->create()->id, 3);
+
+        $this->assertSame(
+            [TestRunStatus::Completed, TestRunStatus::Failed, TestRunStatus::Completed],
+            $runs->pluck('status')->all(),
+        );
+    }
+
+    #[Test]
+    public function it_leaves_batch_fields_null_for_a_single_run(): void
+    {
+        $run = app(AdapterExecutor::class)->run(AdapterFactory::new()->create(), $this->createPromptVersion(), User::factory()->create()->id);
+
+        $this->assertNull($run->batch_id);
+        $this->assertNull($run->variant_index);
+    }
 }

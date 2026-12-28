@@ -2,9 +2,12 @@
 
 namespace Tests\Feature\Filament\Resources\Prompts\RelationManagers;
 
+use App\Adapters\MockAdapterDriver;
 use App\Filament\Resources\Prompts\Pages\EditPrompt;
 use App\Filament\Resources\Prompts\RelationManagers\TestRunsRelationManager;
+use App\Models\Adapter;
 use App\Models\Prompt;
+use App\Models\TestRun;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -56,5 +59,28 @@ class TestRunsRelationManagerTest extends TestCase
             ->assertSee('model-beta')
             ->assertSee('$0.111111')
             ->assertSee('$0.222222');
+    }
+
+    #[Test]
+    public function it_runs_several_variants_from_the_run_test_action(): void
+    {
+        $this->app->bind(MockAdapterDriver::class, fn () => new MockAdapterDriver(false));
+        $version = $this->createPromptVersion();
+        $adapter = Adapter::factory()->create();
+
+        Livewire::test(TestRunsRelationManager::class, [
+            'ownerRecord' => Prompt::findOrFail($version->prompt_id),
+            'pageClass' => EditPrompt::class,
+        ])
+            ->callAction(\Filament\Actions\Testing\TestAction::make('run_test')->table(), [
+                'prompt_version_id' => $version->id,
+                'adapter_id' => $adapter->id,
+                'variants' => 3,
+            ])
+            ->assertHasNoFormErrors();
+
+        $runs = TestRun::query()->where('prompt_id', $version->prompt_id)->get();
+        $this->assertCount(3, $runs);
+        $this->assertCount(1, $runs->pluck('batch_id')->unique());
     }
 }

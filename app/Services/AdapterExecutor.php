@@ -10,6 +10,8 @@ use App\Enums\TestRunStatus;
 use App\Models\Adapter;
 use App\Models\PromptVersion;
 use App\Models\TestRun;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 class AdapterExecutor
 {
@@ -18,7 +20,49 @@ class AdapterExecutor
         PromptVersion $version,
         int $initiatedBy,
     ): TestRun {
+        return $this->execute($adapter, $version, $initiatedBy);
+    }
+
+    /**
+     * Run several variants of the same version and adapter as one batch.
+     *
+     * @return Collection<int, TestRun>
+     */
+    public function runBatch(
+        Adapter $adapter,
+        PromptVersion $version,
+        int $initiatedBy,
+        int $variants,
+    ): Collection {
+        $variants = max(1, min($variants, (int) config('refinery.max_batch_variants')));
+        $batchId = (string) Str::uuid();
+        $runs = new Collection;
+
+        for ($index = 1; $index <= $variants; $index++) {
+            try {
+                $runs->push($this->execute($adapter, $version, $initiatedBy, [
+                    'batch_id' => $batchId,
+                    'variant_index' => $index,
+                ]));
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        }
+
+        return $runs;
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    private function execute(
+        Adapter $adapter,
+        PromptVersion $version,
+        int $initiatedBy,
+        array $attributes = [],
+    ): TestRun {
         $testRun = TestRun::create([
+            ...$attributes,
             'prompt_id' => $version->prompt_id,
             'prompt_version_id' => $version->id,
             'adapter_id' => $adapter->id,

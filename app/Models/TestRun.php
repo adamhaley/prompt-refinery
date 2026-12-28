@@ -24,6 +24,8 @@ class TestRun extends Model
         'token_usage_input',
         'token_usage_output',
         'estimated_cost',
+        'batch_id',
+        'variant_index',
     ];
 
     protected function casts(): array
