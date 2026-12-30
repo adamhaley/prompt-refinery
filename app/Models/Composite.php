@@ -43,6 +43,20 @@ class Composite extends Model
         ];
     }
 
+    public function isUnfinished(): bool
+    {
+        return $this->status === CompositeStatus::Pending;
+    }
+
+    public function failUnfinished(string $message): void
+    {
+        $this->refresh();
+
+        if ($this->isUnfinished()) {
+            $this->update(['status' => CompositeStatus::Failed, 'error_message' => $message]);
+        }
+    }
+
     public function testRun(): BelongsTo
     {
         return $this->belongsTo(TestRun::class);

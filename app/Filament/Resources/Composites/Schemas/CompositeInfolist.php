@@ -9,6 +9,7 @@ use App\Models\Composite;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Components\ViewEntry;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Illuminate\Support\HtmlString;
 
@@ -18,6 +19,9 @@ class CompositeInfolist
     {
         return $schema
             ->components([
+                View::make('filament.refresh-while-unfinished')
+                    ->visible(fn (Composite $record): bool => $record->isUnfinished()),
+
                 Section::make('Composite')
                     ->columns(3)
                     ->schema([
@@ -31,8 +35,8 @@ class CompositeInfolist
 
                         TextEntry::make('status')
                             ->badge()
-                            ->formatStateUsing(fn (CompositeStatus|string|null $state): ?string => $state instanceof CompositeStatus ? $state->label() : $state)
-                            ->color(fn (CompositeStatus|string|null $state): string => ($state instanceof CompositeStatus ? $state : CompositeStatus::tryFrom((string) $state)) === CompositeStatus::Rendered ? 'success' : 'danger'),
+                            ->formatStateUsing(fn (CompositeStatus $state): string => $state->label())
+                            ->color(fn (CompositeStatus $state): string => $state->color()),
 
                         TextEntry::make('created_at')->dateTime(),
 

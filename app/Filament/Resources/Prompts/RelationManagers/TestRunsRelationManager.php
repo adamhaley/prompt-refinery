@@ -29,6 +29,7 @@ class TestRunsRelationManager extends RelationManager
         return $table
             ->recordTitleAttribute('id')
             ->defaultSort('created_at', 'desc')
+            ->poll(fn (): ?string => $this->ownerRecord->testRuns()->unfinished()->exists() ? '3s' : null)
             ->columns([
                 TextColumn::make('promptVersion.branch_name')
                     ->label('Branch')
@@ -140,38 +141,17 @@ class TestRunsRelationManager extends RelationManager
                         $version = PromptVersion::findOrFail($data['prompt_version_id']);
                         $adapter = Adapter::findOrFail($data['adapter_id']);
 
-                        $requested = (int) ($data['variants'] ?? 1);
-
                         $runs = app(AdapterExecutor::class)->runBatch(
                             adapter: $adapter,
                             version: $version,
                             initiatedBy: auth()->id(),
-                            variants: $requested,
+                            variants: (int) $data['variants'],
                         );
 
-                        $total = max(1, min($requested, (int) config('refinery.max_batch_variants')));
-                        $completed = $runs->where('status', TestRunStatus::Completed)->count();
-
-                        if ($total > 1) {
-                            Notification::make()
-                                ->title("{$completed} of {$total} variants completed")
-                                ->{$completed === $total ? 'success' : 'danger'}()
-                                ->send();
-
-                            return;
-                        }
-
-                        $testRun = $runs->first();
-                        $succeeded = $testRun?->status === TestRunStatus::Completed;
-                        $status = $succeeded ? 'success' : 'danger';
-                        $title = $succeeded ? 'Test run completed' : 'Test run failed';
-
                         Notification::make()
-                            ->title($title)
-                            ->body('Latency: '.$testRun?->latency_ms.'ms | Tokens: '.$testRun?->token_usage_output
-                                .' | Cost: $'.number_format((float) $testRun?->estimated_cost, 6)
-                                .' | Model: '.($testRun?->model ?? '—'))
-                            ->{$status}()
+                            ->title($runs->count() === 1 ? 'Test run started' : "{$runs->count()} variants started")
+                            ->body('The table updates as they finish.')
+                            ->success()
                             ->send();
                     }),
 

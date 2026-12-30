@@ -16,6 +16,7 @@ class CompositesTable
         return $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['renderArtifact', 'layoutPromptVersion.prompt', 'testRun.adapter']))
             ->defaultSort('created_at', 'desc')
+            ->poll(fn (): ?string => Composite::query()->where('status', CompositeStatus::Pending)->exists() ? '3s' : null)
             ->columns([
                 ImageColumn::make('render')
                     ->getStateUsing(fn (Composite $record): ?string => $record->renderArtifact !== null
@@ -36,8 +37,8 @@ class CompositesTable
 
                 TextColumn::make('status')
                     ->badge()
-                    ->formatStateUsing(fn (CompositeStatus|string|null $state): ?string => $state instanceof CompositeStatus ? $state->label() : $state)
-                    ->color(fn (CompositeStatus|string|null $state): string => ($state instanceof CompositeStatus ? $state : CompositeStatus::tryFrom((string) $state)) === CompositeStatus::Rendered ? 'success' : 'danger'),
+                    ->formatStateUsing(fn (CompositeStatus $state): string => $state->label())
+                    ->color(fn (CompositeStatus $state): string => $state->color()),
 
                 TextColumn::make('created_at')
                     ->dateTime()

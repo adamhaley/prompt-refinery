@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\TestRuns\Tables;
 
 use App\Enums\TestRunStatus;
+use App\Models\TestRun;
 use Filament\Actions\ViewAction;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
@@ -81,6 +82,7 @@ class TestRunsTable
                     ->sortable(),
             ])
             ->defaultSort('created_at', 'desc')
+            ->poll(fn (): ?string => TestRun::query()->unfinished()->exists() ? '3s' : null)
             ->filters([
                 SelectFilter::make('status')
                     ->options(collect(TestRunStatus::cases())->mapWithKeys(fn (TestRunStatus $s) => [$s->value => $s->label()])),

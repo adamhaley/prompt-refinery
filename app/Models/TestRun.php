@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\TestRunStatus;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -37,6 +38,28 @@ class TestRun extends Model
             'raw_response' => 'array',
             'estimated_cost' => 'decimal:6',
         ];
+    }
+
+    /**
+     * @param  Builder<TestRun>  $query
+     */
+    public function scopeUnfinished(Builder $query): void
+    {
+        $query->whereIn('status', [TestRunStatus::Pending, TestRunStatus::Running]);
+    }
+
+    public function isUnfinished(): bool
+    {
+        return in_array($this->status, [TestRunStatus::Pending, TestRunStatus::Running], true);
+    }
+
+    public function failUnfinished(string $message): void
+    {
+        $this->refresh();
+
+        if ($this->isUnfinished()) {
+            $this->update(['status' => TestRunStatus::Failed, 'error_message' => $message]);
+        }
     }
 
     public function prompt(): BelongsTo
