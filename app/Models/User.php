@@ -38,11 +38,13 @@ class User extends Authenticatable implements FilamentUser
     ];
 
     /**
-     * There is no public sign-up, so every user is one we created.
+     * Checked on every request, so taking an email off the allow-list also ends its open sessions.
+     * The environments named here have password sign-in or no real accounts.
      */
     public function canAccessPanel(Panel $panel): bool
     {
-        return $panel->getId() === 'admin';
+        return $panel->getId() === 'admin'
+            && (app()->environment(['local', 'preview', 'testing']) || AuthorizedEmail::allows($this->email));
     }
 
     /**
