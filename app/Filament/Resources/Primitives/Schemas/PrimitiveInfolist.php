@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Primitives\Schemas;
 
 use App\Enums\PrimitiveStatus;
+use App\Filament\Resources\Composites\CompositeResource;
 use App\Filament\Resources\TestRuns\TestRunResource;
 use App\Models\Primitive;
 use Filament\Infolists\Components\TextEntry;
@@ -74,6 +75,13 @@ class PrimitiveInfolist
                             ->formatStateUsing(fn ($state): string => '#'.$state)
                             ->url(fn (Primitive $record): string => TestRunResource::getUrl('view', ['record' => $record->testRun]))
                             ->color('primary'),
+
+                        TextEntry::make('composite_id')
+                            ->label('Composite')
+                            ->formatStateUsing(fn ($state): string => '#'.$state)
+                            ->url(fn (Primitive $record): string => CompositeResource::getUrl('view', ['record' => $record->composite_id]))
+                            ->color('primary')
+                            ->visible(fn (Primitive $record): bool => $record->composite_id !== null),
 
                         TextEntry::make('sourceArtifact.filename')->label('Source artifact'),
 
