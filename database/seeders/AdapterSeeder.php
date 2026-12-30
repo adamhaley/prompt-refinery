@@ -7,11 +7,40 @@ use Illuminate\Database\Seeder;
 
 class AdapterSeeder extends Seeder
 {
+    /**
+     * The token limit is generous because these models think before answering, and thinking counts
+     * towards it.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function currentClaudeAdapters(): array
+    {
+        return array_map(fn (array $model): array => [
+            'name' => $model[0],
+            'slug' => 'anthropic-'.$model[1],
+            'driver_class' => \App\Adapters\AnthropicDriver::class,
+            'category' => 'chat',
+            'provider' => 'Anthropic',
+            'config' => ['model' => $model[1], 'max_tokens' => 32000],
+            'is_active' => true,
+            'supports_streaming' => true,
+            'supports_system_prompt' => true,
+            'supports_images' => true,
+            'supports_code' => true,
+        ], [
+            ['Claude Fable 5.2', 'claude-fable-5-2'],
+            ['Claude Opus 5.6', 'claude-opus-5-6'],
+            ['Claude Sonnet 5.6', 'claude-sonnet-5-6'],
+            ['Claude Haiku 5.5', 'claude-haiku-5-5'],
+        ]);
+    }
+
     public function run(): void
     {
         $adapters = [
 
             // ─── Anthropic ────────────────────────────────────────────────
+            ...self::currentClaudeAdapters(),
             [
                 'name' => 'Claude Opus 4.8',
                 'slug' => 'anthropic-claude-opus-4-8',
