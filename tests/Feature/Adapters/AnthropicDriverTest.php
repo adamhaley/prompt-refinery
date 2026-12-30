@@ -174,6 +174,35 @@ class AnthropicDriverTest extends TestCase
     }
 
     #[Test]
+    public function it_uses_the_configured_http_timeout(): void
+    {
+        config(['refinery.anthropic.timeout' => 321]);
+        $timeouts = [];
+        Http::fake(function ($request, $options) use (&$timeouts) {
+            $timeouts[] = $options['timeout'] ?? null;
+
+            return Http::response(['content' => [['type' => 'text', 'text' => 'x']], 'usage' => []]);
+        });
+
+        (new AnthropicDriver)->execute($this->adapter(), $this->createPromptVersion());
+
+        $this->assertSame([321], $timeouts);
+    }
+
+    #[Test]
+    public function it_prices_the_seeded_adapter_models(): void
+    {
+        $this->seed(\Database\Seeders\AdapterSeeder::class);
+        $this->fakeResponse('x');
+
+        foreach (Adapter::query()->where('provider', 'Anthropic')->get() as $adapter) {
+            $result = (new AnthropicDriver)->execute($adapter, $this->createPromptVersion());
+
+            $this->assertGreaterThan(0, $result->estimatedCost, $adapter->slug);
+        }
+    }
+
+    #[Test]
     public function it_fails_without_an_api_key_and_makes_no_request(): void
     {
         config(['services.anthropic.key' => null]);

@@ -35,7 +35,7 @@ class AnthropicDriver implements AdapterDriverInterface
             $response = Http::withHeaders([
                 'x-api-key' => $apiKey,
                 'anthropic-version' => self::API_VERSION,
-            ])->acceptJson()->asJson()->post(self::ENDPOINT, $request);
+            ])->timeout((int) config('refinery.anthropic.timeout', 600))->acceptJson()->asJson()->post(self::ENDPOINT, $request);
         } catch (ConnectionException $e) {
             return AdapterExecutionResult::failure($e->getMessage(), $request, $this->elapsedMs($start), $model);
         }
@@ -130,9 +130,9 @@ class AnthropicDriver implements AdapterDriverInterface
 
     private function estimateCost(?string $model, int $inputTokens, int $outputTokens): float
     {
-        $pricing = config('refinery.pricing.'.$model);
+        $pricing = $this->pricingFor($model);
 
-        if (! is_array($pricing)) {
+        if ($pricing === null) {
             return 0.0;
         }
 
@@ -141,6 +141,29 @@ class AnthropicDriver implements AdapterDriverInterface
             + ($outputTokens * ($pricing['output'] ?? 0) / 1_000_000),
             6,
         );
+    }
+
+    /**
+     * @return array{input?: float, output?: float}|null
+     */
+    private function pricingFor(?string $model): ?array
+    {
+        if (! is_string($model) || $model === '') {
+            return null;
+        }
+
+        $table = config('refinery.pricing', []);
+
+        if (isset($table[$model])) {
+            return $table[$model];
+        }
+
+        $match = collect(array_keys($table))
+            ->filter(fn (string $key) => str_starts_with($model, $key.'-'))
+            ->sortByDesc(fn (string $key) => strlen($key))
+            ->first();
+
+        return $match === null ? null : $table[$match];
     }
 
     /**
