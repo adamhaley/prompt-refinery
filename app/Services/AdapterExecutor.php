@@ -24,6 +24,23 @@ class AdapterExecutor
     }
 
     /**
+     * Run the version with its user prompt template replaced, without saving
+     * the change. The test run still records the real version.
+     */
+    public function runWithUserPrompt(
+        Adapter $adapter,
+        PromptVersion $version,
+        string $userPrompt,
+        int $initiatedBy,
+    ): TestRun {
+        $promptedVersion = $version->replicate();
+        $promptedVersion->id = $version->id;
+        $promptedVersion->user_prompt_template = $userPrompt;
+
+        return $this->execute($adapter, $version, $initiatedBy, driverVersion: $promptedVersion);
+    }
+
+    /**
      * Run several variants of the same version and adapter as one batch.
      *
      * @return Collection<int, TestRun>
@@ -60,6 +77,7 @@ class AdapterExecutor
         PromptVersion $version,
         int $initiatedBy,
         array $attributes = [],
+        ?PromptVersion $driverVersion = null,
     ): TestRun {
         $testRun = TestRun::create([
             ...$attributes,
@@ -73,7 +91,7 @@ class AdapterExecutor
 
         try {
             $driver = $this->resolveDriver($adapter);
-            $result = $driver->execute($adapter, $version);
+            $result = $driver->execute($adapter, $driverVersion ?? $version);
             $this->applyResult($testRun, $result, $adapter);
             $this->storeOutputFiles($testRun, $result);
         } catch (\Throwable $e) {
