@@ -150,4 +150,32 @@ class MockAdapterDriverTest extends TestCase
         $this->assertStringContainsString('Style spec: Test Prompt (main v1)', $system);
         $this->assertStringContainsString('Use warm tones.', $system);
     }
+
+    #[Test]
+    public function its_coding_layout_includes_the_listed_slot_tokens_and_headline(): void
+    {
+        $adapter = \Database\Factories\AdapterFactory::new()->create(['category' => AdapterCategory::Coding]);
+        $version = $this->createPromptVersion();
+        $version->user_prompt_template = "Card {{headline}} with {{icon}}.\n\nPrimitive slots: write each literal token below exactly where that primitive goes.\n- {{icon}} (SVG icon)\n- {{logo}} (Logo)";
+
+        $result = (new MockAdapterDriver(false))->execute($adapter, $version);
+        $html = collect($result->outputFiles)->firstWhere('filename', 'index.html')->contents;
+
+        $this->assertStringContainsString('{{icon}}', $html);
+        $this->assertStringContainsString('{{logo}}', $html);
+        $this->assertStringContainsString('{{headline}}', $html);
+    }
+
+    #[Test]
+    public function its_coding_layout_has_no_tokens_without_slots_or_headline(): void
+    {
+        $adapter = \Database\Factories\AdapterFactory::new()->create(['category' => AdapterCategory::Coding]);
+        $version = $this->createPromptVersion();
+        $version->user_prompt_template = 'Mention {{other}} but list nothing.';
+
+        $result = (new MockAdapterDriver(false))->execute($adapter, $version);
+        $html = collect($result->outputFiles)->firstWhere('filename', 'index.html')->contents;
+
+        $this->assertStringNotContainsString('{{', $html);
+    }
 }

@@ -176,7 +176,7 @@ class MockAdapterDriver implements AdapterDriverInterface
             ],
             AdapterCategory::Coding => [
                 new AdapterOutputFile('mock-output.svg', 'image/svg+xml', $this->iconSvg()),
-                new AdapterOutputFile('index.html', 'text/html', $this->htmlDocument($title)),
+                new AdapterOutputFile('index.html', 'text/html', $this->htmlDocument($title, $this->layoutTokens((string) $version->user_prompt_template))),
             ],
             default => [],
         };
@@ -222,10 +222,37 @@ class MockAdapterDriver implements AdapterDriverInterface
             .'</svg>';
     }
 
-    private function htmlDocument(string $title): string
+    /**
+     * The fill tokens a layout for this prompt should contain: every token listed
+     * under the "Primitive slots:" paragraph, plus {{headline}} when the prompt has it.
+     *
+     * @return list<string>
+     */
+    private function layoutTokens(string $userPrompt): array
+    {
+        $tokens = [];
+        $slotsAt = strpos($userPrompt, 'Primitive slots:');
+
+        if ($slotsAt !== false) {
+            preg_match_all('/^- (\{\{[a-z][a-z0-9_]*\}\})/m', substr($userPrompt, $slotsAt), $matches);
+            $tokens = $matches[1];
+        }
+
+        if (str_contains($userPrompt, '{{headline}}')) {
+            $tokens[] = '{{headline}}';
+        }
+
+        return array_values(array_unique($tokens));
+    }
+
+    /**
+     * @param  list<string>  $tokens
+     */
+    private function htmlDocument(string $title, array $tokens = []): string
     {
         $escaped = htmlspecialchars($title, ENT_QUOTES, 'UTF-8');
+        $tokenMarkup = implode('', array_map(fn (string $token): string => "<div>{$token}</div>\n", $tokens));
 
-        return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>{$escaped}</title>\n</head>\n<body>\n<h1>{$escaped}</h1>\n<p>Mock generated page for this prompt version.</p>\n</body>\n</html>\n";
+        return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>{$escaped}</title>\n</head>\n<body>\n<h1>{$escaped}</h1>\n<p>Mock generated page for this prompt version.</p>\n{$tokenMarkup}</body>\n</html>\n";
     }
 }
