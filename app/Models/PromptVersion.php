@@ -62,6 +62,11 @@ class PromptVersion extends Model
         return $this->belongsTo(PromptVersion::class, 'restored_from_version_id');
     }
 
+    public function referenceImages(): HasMany
+    {
+        return $this->hasMany(PromptReferenceImage::class)->orderBy('position');
+    }
+
     public function testRuns(): HasMany
     {
         return $this->hasMany(TestRun::class);

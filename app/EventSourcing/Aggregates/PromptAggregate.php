@@ -36,6 +36,8 @@ class PromptAggregate extends AggregateRoot
         ?string $userPromptTemplate = null,
         ?string $developerPrompt = null,
         ?string $notes = null,
+        string $kind = 'generation',
+        array $referenceImages = [],
     ): static {
         $initialVersionId = (string) Str::uuid();
 
@@ -51,6 +53,8 @@ class PromptAggregate extends AggregateRoot
             userPromptTemplate: $userPromptTemplate,
             developerPrompt: $developerPrompt,
             notes: $notes,
+            kind: $kind,
+            referenceImages: $referenceImages,
         ));
 
         return $this;
@@ -65,6 +69,7 @@ class PromptAggregate extends AggregateRoot
         ?string $userPromptTemplate = null,
         ?string $developerPrompt = null,
         ?string $notes = null,
+        array $referenceImages = [],
     ): static {
         $versionNumber = $this->branchVersionCounters[$branchName] ?? 1;
 
@@ -79,6 +84,7 @@ class PromptAggregate extends AggregateRoot
             developerPrompt: $developerPrompt,
             notes: $notes,
             createdBy: $createdBy,
+            referenceImages: $referenceImages,
         ));
 
         return $this;
