@@ -7,6 +7,7 @@ use App\Adapters\MockAdapterDriver;
 use App\Contracts\AdapterDriverInterface;
 use App\Contracts\AdapterExecutionResult;
 use App\Enums\TestRunStatus;
+use App\Jobs\ExecuteTestRunJob;
 use App\Models\Adapter;
 use App\Models\PromptVersion;
 use App\Models\TestRun;
@@ -20,28 +21,11 @@ class AdapterExecutor
         PromptVersion $version,
         int $initiatedBy,
     ): TestRun {
-        return $this->execute($adapter, $version, $initiatedBy);
+        return $this->perform($this->createRun($adapter, $version, $initiatedBy));
     }
 
     /**
-     * Run the version with its user prompt template replaced, without saving
-     * the change. The test run still records the real version.
-     */
-    public function runWithUserPrompt(
-        Adapter $adapter,
-        PromptVersion $version,
-        string $userPrompt,
-        int $initiatedBy,
-    ): TestRun {
-        $promptedVersion = $version->replicate();
-        $promptedVersion->id = $version->id;
-        $promptedVersion->user_prompt_template = $userPrompt;
-
-        return $this->execute($adapter, $version, $initiatedBy, driverVersion: $promptedVersion);
-    }
-
-    /**
-     * Run several variants of the same version and adapter as one batch.
+     * Queue several variants of the same version and adapter as one batch.
      *
      * @return Collection<int, TestRun>
      */
@@ -53,54 +37,79 @@ class AdapterExecutor
     ): Collection {
         $variants = max(1, min($variants, (int) config('refinery.max_batch_variants')));
         $batchId = (string) Str::uuid();
-        $runs = new Collection;
 
-        for ($index = 1; $index <= $variants; $index++) {
-            try {
-                $runs->push($this->execute($adapter, $version, $initiatedBy, [
-                    'batch_id' => $batchId,
-                    'variant_index' => $index,
-                ]));
-            } catch (\Throwable $e) {
-                report($e);
-            }
-        }
+        $runs = Collection::range(1, $variants)->map(fn (int $index): TestRun => $this->createRun(
+            $adapter,
+            $version,
+            $initiatedBy,
+            ['batch_id' => $batchId, 'variant_index' => $index],
+        ));
 
-        return $runs;
+        return $runs
+            ->each(fn (TestRun $run) => ExecuteTestRunJob::dispatch($run))
+            ->map(fn (TestRun $run): TestRun => $run->refresh());
     }
 
     /**
+     * Record a run without starting it.
+     *
      * @param  array<string, mixed>  $attributes
      */
-    private function execute(
+    public function createRun(
         Adapter $adapter,
         PromptVersion $version,
         int $initiatedBy,
         array $attributes = [],
-        ?PromptVersion $driverVersion = null,
     ): TestRun {
-        $testRun = TestRun::create([
+        return TestRun::create([
             ...$attributes,
             'prompt_id' => $version->prompt_id,
             'prompt_version_id' => $version->id,
             'adapter_id' => $adapter->id,
             'style_spec_version_id' => $version->style_spec_version_id,
             'initiated_by' => $initiatedBy,
-            'status' => TestRunStatus::Running,
+            'status' => TestRunStatus::Pending,
         ]);
+    }
+
+    /**
+     * Send a pending run to its adapter, once: a run that already started is left alone. A
+     * replacement user prompt is used for this call only; the version keeps its own.
+     */
+    public function perform(TestRun $testRun, ?string $userPrompt = null): TestRun
+    {
+        $claimed = TestRun::query()
+            ->whereKey($testRun->id)
+            ->where('status', TestRunStatus::Pending)
+            ->update(['status' => TestRunStatus::Running]);
+
+        $testRun->refresh();
+
+        if ($claimed === 0) {
+            return $testRun;
+        }
+
+        $adapter = $testRun->adapter;
+        $version = $testRun->promptVersion;
+
+        if ($userPrompt !== null) {
+            $version = $version->replicate();
+            $version->id = $testRun->prompt_version_id;
+            $version->user_prompt_template = $userPrompt;
+        }
 
         try {
-            $driver = $this->resolveDriver($adapter);
-            $result = $driver->execute($adapter, $driverVersion ?? $version);
-            $this->applyResult($testRun, $result, $adapter);
+            $result = $this->resolveDriver($adapter)->execute($adapter, $version);
+            // Files first, so they're there once the run shows as completed.
             $this->storeOutputFiles($testRun, $result);
+            $this->applyResult($testRun, $result, $adapter);
         } catch (\Throwable $e) {
             $this->applyResult($testRun, AdapterExecutionResult::failure(
                 errorMessage: $e->getMessage(),
             ), $adapter);
         }
 
-        return $testRun->fresh();
+        return $testRun->refresh();
     }
 
     private function resolveDriver(Adapter $adapter): AdapterDriverInterface

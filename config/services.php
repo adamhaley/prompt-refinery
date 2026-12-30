@@ -18,6 +18,13 @@ return [
         'key' => env('ANTHROPIC_API_KEY'),
     ],
 
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        // A path resolves against the current host, so sign-in returns to where it started.
+        'redirect' => '/auth/google/callback',
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

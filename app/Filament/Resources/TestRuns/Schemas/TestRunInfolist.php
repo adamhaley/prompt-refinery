@@ -3,9 +3,11 @@
 namespace App\Filament\Resources\TestRuns\Schemas;
 
 use App\Enums\TestRunStatus;
+use App\Models\TestRun;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Infolists\Components\ViewEntry;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 
 class TestRunInfolist
@@ -14,6 +16,9 @@ class TestRunInfolist
     {
         return $schema
             ->components([
+                View::make('filament.refresh-while-unfinished')
+                    ->visible(fn (TestRun $record): bool => $record->isUnfinished()),
+
                 Section::make('Run Summary')
                     ->columns(3)
                     ->schema([

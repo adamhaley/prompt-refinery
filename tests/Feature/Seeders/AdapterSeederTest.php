@@ -35,7 +35,7 @@ class AdapterSeederTest extends TestCase
 
         $adapters = Adapter::where('provider', 'Anthropic')->get();
 
-        $this->assertCount(3, $adapters);
+        $this->assertCount(7, $adapters);
         foreach ($adapters as $adapter) {
             $this->assertSame(\App\Adapters\AnthropicDriver::class, $adapter->driver_class);
         }

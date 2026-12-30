@@ -14,7 +14,7 @@
                 class="max-h-96 max-w-full rounded border border-gray-200 dark:border-white/10"
             >
         @else
-            <p class="text-sm text-gray-500 dark:text-gray-400">No render was produced.</p>
+            <p class="text-sm text-gray-500 dark:text-gray-400">{{ $composite->isUnfinished() ? 'Not rendered yet.' : 'No render was produced.' }}</p>
         @endif
 
         @if ($layout)

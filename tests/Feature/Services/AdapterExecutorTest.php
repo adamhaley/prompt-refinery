@@ -236,7 +236,8 @@ class AdapterExecutorTest extends TestCase
         $version = $this->createPromptVersion();
         $original = $version->user_prompt_template;
 
-        $run = app(AdapterExecutor::class)->runWithUserPrompt(AdapterFactory::new()->create(), $version, 'Draw a card', User::factory()->create()->id);
+        $executor = app(AdapterExecutor::class);
+        $run = $executor->perform($executor->createRun(AdapterFactory::new()->create(), $version, User::factory()->create()->id), 'Draw a card');
 
         $this->assertSame(TestRunStatus::Completed, $run->status);
         $this->assertSame($version->id, $run->prompt_version_id);

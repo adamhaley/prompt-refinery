@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Actions\StoreArtifactAction;
 use App\Contracts\RendererInterface;
 use App\Enums\CompositeStatus;
+use App\Enums\TestRunStatus;
+use App\Jobs\BuildCompositeJob;
 use App\Models\Adapter;
 use App\Models\Composite;
 use App\Models\Primitive;
@@ -24,8 +26,8 @@ class CompositeRunService
     ) {}
 
     /**
-     * Run the layout prompt through a coding adapter, fill the returned layout
-     * with the bound primitives and values, and render it to a PNG.
+     * Queue a composite: the layout prompt goes to a coding adapter, and the
+     * returned layout is filled with the bound primitives and values and rendered to a PNG.
      *
      * @param  array<string, int|string|Primitive>  $bindings  Primitive (or primitive id) per slot name.
      * @param  array<string, string>  $values
@@ -49,53 +51,19 @@ class CompositeRunService
             throw ValidationException::withMessages(['bindings' => $failures]);
         }
 
-        $testRun = $this->executor->runWithUserPrompt(
-            $adapter,
-            $layoutVersion,
-            $this->layoutSlots->renderPrompt($template, $values),
-            $userId,
-        );
-
-        $composite = new Composite([
-            'test_run_id' => $testRun->id,
+        return $this->queue(new Composite([
+            'test_run_id' => $this->executor->createRun($adapter, $layoutVersion, $userId)->id,
             'layout_prompt_version_id' => $layoutVersion->id,
             'bindings' => array_map(fn (Primitive $primitive): int => $primitive->id, $primitives),
             'values' => $values,
             'width' => $width,
             'height' => $height,
             'created_by' => $userId,
-        ]);
-
-        $layoutCode = $this->layoutCode($testRun);
-
-        if ($layoutCode === null) {
-            return $this->fail($composite, self::NO_LAYOUT_MESSAGE);
-        }
-
-        $composite->layout_artifact_id = ($this->storeArtifact)($testRun, 'layout.html', 'text/html', $layoutCode)->id;
-
-        try {
-            $html = $this->layoutSlots->fillLayout($layoutCode, $primitives, $values);
-            $result = $this->renderer->render($html, $width, $height);
-        } catch (\Throwable $e) {
-            report($e);
-
-            return $this->fail($composite, $e->getMessage());
-        }
-
-        if (! $result->succeeded || $result->png === null) {
-            return $this->fail($composite, $result->errorMessage ?? 'Render failed.');
-        }
-
-        $composite->render_artifact_id = ($this->storeArtifact)($testRun, 'render.png', 'image/png', $result->png)->id;
-        $composite->status = CompositeStatus::Rendered;
-        $composite->save();
-
-        return $composite;
+        ]));
     }
 
     /**
-     * Re-render a composite's stored layout with different primitives and values.
+     * Queue a re-render of a composite's stored layout with different primitives and values.
      * No adapter is called: the new composite reuses the original test run and layout.
      *
      * @param  array<string, int|string|Primitive>  $bindings
@@ -113,7 +81,7 @@ class CompositeRunService
             throw ValidationException::withMessages(['bindings' => $failures]);
         }
 
-        $child = new Composite([
+        return $this->queue(new Composite([
             'test_run_id' => $composite->test_run_id,
             'layout_prompt_version_id' => $composite->layout_prompt_version_id,
             'layout_artifact_id' => $composite->layout_artifact_id,
@@ -123,13 +91,45 @@ class CompositeRunService
             'width' => $composite->width,
             'height' => $composite->height,
             'created_by' => $userId,
-        ]);
+        ]));
+    }
+
+    /**
+     * Build a pending composite. A re-render has a parent and reuses its layout, so only a
+     * composite without one calls the adapter.
+     */
+    public function build(Composite $composite): Composite
+    {
+        if ($composite->status !== CompositeStatus::Pending) {
+            return $composite;
+        }
+
+        $testRun = $composite->testRun;
+        $primitives = $this->resolvePrimitives($composite->bindings);
+        $values = $composite->values;
 
         try {
-            $layoutCode = $composite->layoutArtifact?->contents();
+            if ($composite->parent_composite_id === null) {
+                $testRun = $this->executor->perform($testRun, $this->layoutSlots->renderPrompt(
+                    (string) $composite->layoutPromptVersion->user_prompt_template,
+                    $values,
+                ));
+
+                if ($testRun->status === TestRunStatus::Failed) {
+                    return $this->fail($composite, $testRun->error_message ?? self::NO_LAYOUT_MESSAGE);
+                }
+
+                $layoutCode = $this->layoutCode($testRun);
+
+                if ($layoutCode !== null) {
+                    $composite->layout_artifact_id = ($this->storeArtifact)($testRun, 'layout.html', 'text/html', $layoutCode)->id;
+                }
+            } else {
+                $layoutCode = $composite->layoutArtifact?->contents();
+            }
 
             if ($layoutCode === null || trim($layoutCode) === '') {
-                return $this->fail($child, self::NO_LAYOUT_MESSAGE);
+                return $this->fail($composite, self::NO_LAYOUT_MESSAGE);
             }
 
             $html = $this->layoutSlots->fillLayout($layoutCode, $primitives, $values);
@@ -137,18 +137,28 @@ class CompositeRunService
         } catch (\Throwable $e) {
             report($e);
 
-            return $this->fail($child, $e->getMessage());
+            return $this->fail($composite, $e->getMessage());
         }
 
         if (! $result->succeeded || $result->png === null) {
-            return $this->fail($child, $result->errorMessage ?? 'Render failed.');
+            return $this->fail($composite, $result->errorMessage ?? 'Render failed.');
         }
 
-        $child->render_artifact_id = ($this->storeArtifact)($composite->testRun, 'render.png', 'image/png', $result->png)->id;
-        $child->status = CompositeStatus::Rendered;
-        $child->save();
+        $composite->render_artifact_id = ($this->storeArtifact)($testRun, 'render.png', 'image/png', $result->png)->id;
+        $composite->status = CompositeStatus::Rendered;
+        $composite->save();
 
-        return $child;
+        return $composite;
+    }
+
+    private function queue(Composite $composite): Composite
+    {
+        $composite->status = CompositeStatus::Pending;
+        $composite->save();
+
+        BuildCompositeJob::dispatch($composite);
+
+        return $composite->refresh();
     }
 
     /**

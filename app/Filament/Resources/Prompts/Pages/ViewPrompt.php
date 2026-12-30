@@ -146,7 +146,7 @@ class ViewPrompt extends ViewRecord
                 ->required()
                 ->options(fn (): array => Adapter::query()
                     ->where('is_active', true)
-                    ->where('category', AdapterCategory::Coding)
+                    ->whereIn('category', [AdapterCategory::Coding, AdapterCategory::Chat])
                     ->orderBy('name')
                     ->pluck('name', 'id')
                     ->all()),
