@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Prompts\Tables;
 
 use App\Enums\AdapterCategory;
+use App\Enums\PromptKind;
 use App\Enums\PromptStatus;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
@@ -23,6 +24,15 @@ class PromptsTable
                     ->searchable()
                     ->sortable()
                     ->weight('semibold'),
+
+                TextColumn::make('kind')
+                    ->badge()
+                    ->formatStateUsing(fn (PromptKind $state): string => $state->label())
+                    ->color(fn (PromptKind $state): string => match ($state) {
+                        PromptKind::Generation => 'gray',
+                        PromptKind::StyleSpec => 'primary',
+                    })
+                    ->sortable(),
 
                 TextColumn::make('status')
                     ->badge()
@@ -54,6 +64,9 @@ class PromptsTable
             ])
             ->defaultSort('updated_at', 'desc')
             ->filters([
+                SelectFilter::make('kind')
+                    ->options(collect(PromptKind::cases())->mapWithKeys(fn (PromptKind $k) => [$k->value => $k->label()])),
+
                 SelectFilter::make('status')
                     ->options(collect(PromptStatus::cases())->mapWithKeys(fn (PromptStatus $s) => [$s->value => $s->label()])),
 

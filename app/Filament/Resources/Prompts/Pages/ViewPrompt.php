@@ -8,6 +8,7 @@ use App\Enums\PromptStatus;
 use App\EventSourcing\Aggregates\PromptAggregate;
 use App\Filament\Resources\Composites\CompositeResource;
 use App\Filament\Resources\Prompts\PromptResource;
+use App\Filament\Resources\Prompts\Schemas\StyleSpecEntries;
 use App\Models\Adapter;
 use App\Models\Primitive;
 use App\Models\Prompt;
@@ -236,6 +237,7 @@ class ViewPrompt extends ViewRecord
                             ->label('Developer Prompt')
                             ->prose()
                             ->columnSpanFull(),
+                        ...StyleSpecEntries::make(fn (Prompt $record): ?PromptVersion => $record->currentVersion),
                     ]),
             ]);
     }
