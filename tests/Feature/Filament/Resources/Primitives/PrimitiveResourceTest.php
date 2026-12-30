@@ -3,6 +3,7 @@
 namespace Tests\Feature\Filament\Resources\Primitives;
 
 use App\Enums\PrimitiveStatus;
+use App\Enums\PromptKind;
 use App\Filament\Resources\Primitives\Pages\ListPrimitives;
 use App\Filament\Resources\Primitives\PrimitiveResource;
 use App\Models\Primitive;
@@ -11,10 +12,12 @@ use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Feature\Concerns\CreatesTestRuns;
 use Tests\TestCase;
 
 class PrimitiveResourceTest extends TestCase
 {
+    use CreatesTestRuns;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -58,6 +61,35 @@ class PrimitiveResourceTest extends TestCase
             ->filterTable('tag', ['tag' => 'red'])
             ->assertCanSeeTableRecords([$a])
             ->assertCanNotSeeTableRecords([$b]);
+    }
+
+    public function test_filters_by_style_spec_prompt(): void
+    {
+        $specA = $this->createPromptVersion();
+        $specB = $this->createPromptVersion();
+        $specA->prompt->update(['kind' => PromptKind::StyleSpec]);
+        $specB->prompt->update(['kind' => PromptKind::StyleSpec]);
+        $a = Primitive::factory()->create(['style_spec_version_id' => $specA->id]);
+        $b = Primitive::factory()->create(['style_spec_version_id' => $specB->id]);
+        $none = Primitive::factory()->create();
+
+        Livewire::test(ListPrimitives::class)
+            ->assertTableFilterExists('style_spec')
+            ->filterTable('style_spec', $specA->prompt_id)
+            ->assertCanSeeTableRecords([$a])
+            ->assertCanNotSeeTableRecords([$b, $none]);
+    }
+
+    public function test_style_spec_filter_lists_only_style_spec_prompts(): void
+    {
+        $spec = $this->createPromptVersion();
+        $spec->prompt->update(['kind' => PromptKind::StyleSpec, 'name' => 'Only Spec']);
+        $generation = $this->createPromptVersion();
+        $generation->prompt->update(['name' => 'Plain Generation']);
+
+        $options = Livewire::test(ListPrimitives::class)->instance()->getTable()->getFilter('style_spec')->getOptions();
+
+        $this->assertSame(['Only Spec'], array_values($options));
     }
 
     public function test_retire_action_retires_without_deleting(): void

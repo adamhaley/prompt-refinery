@@ -65,6 +65,24 @@ class PromoteArtifactActionTest extends TestCase
         $this->assertSame($promoter->id, $primitive->promoted_by);
     }
 
+    public function test_copies_style_spec_version_id_from_test_run(): void
+    {
+        $spec = $this->createPromptVersion();
+        $testRun = $this->createTestRun(['style_spec_version_id' => $spec->id]);
+        $artifact = app(StoreArtifactAction::class)($testRun, 'icon.svg', 'image/svg+xml', self::SVG);
+
+        $primitive = app(PromoteArtifactAction::class)($artifact, $this->svgType(), 'Star', [], User::factory()->create());
+
+        $this->assertSame($spec->id, $primitive->style_spec_version_id);
+    }
+
+    public function test_style_spec_version_id_is_null_without_one_on_test_run(): void
+    {
+        $primitive = app(PromoteArtifactAction::class)($this->storeArtifact(), $this->svgType(), 'Star', [], User::factory()->create());
+
+        $this->assertNull($primitive->style_spec_version_id);
+    }
+
     public function test_source_artifact_is_approved(): void
     {
         $promoter = User::factory()->create();

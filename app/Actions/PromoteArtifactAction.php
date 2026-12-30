@@ -49,6 +49,7 @@ class PromoteArtifactAction
                 'artifact_id' => $processed->id,
                 'test_run_id' => $testRun->id,
                 'prompt_version_id' => $testRun->prompt_version_id,
+                'style_spec_version_id' => $testRun->style_spec_version_id,
                 'adapter_id' => $testRun->adapter_id,
                 'tags' => $tags,
                 'post_processing_applied' => $result->appliedSteps,

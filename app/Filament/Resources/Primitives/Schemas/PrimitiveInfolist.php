@@ -58,6 +58,13 @@ class PrimitiveInfolist
                             ->label('Version')
                             ->prefix('v'),
 
+                        TextEntry::make('styleSpecVersion.id')
+                            ->label('Style spec')
+                            ->state(fn (Primitive $record): ?string => $record->styleSpecVersion
+                                ? sprintf('%s (%s v%s)', $record->styleSpecVersion->prompt?->name, $record->styleSpecVersion->branch_name, $record->styleSpecVersion->version_number)
+                                : null)
+                            ->placeholder('—'),
+
                         TextEntry::make('adapter.name')->label('Adapter'),
 
                         TextEntry::make('testRun.model')->label('Model')->placeholder('—'),
