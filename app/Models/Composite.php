@@ -7,6 +7,7 @@ use Database\Factories\CompositeFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Composite extends Model
 {
@@ -65,6 +66,11 @@ class Composite extends Model
     public function parent(): BelongsTo
     {
         return $this->belongsTo(Composite::class, 'parent_composite_id');
+    }
+
+    public function primitives(): HasMany
+    {
+        return $this->hasMany(Primitive::class);
     }
 
     public function creator(): BelongsTo

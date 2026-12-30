@@ -2,16 +2,23 @@
 
 namespace App\Filament\Resources\Composites\Pages;
 
+use App\Actions\PromoteCompositeAction;
 use App\Filament\Resources\Composites\CompositeResource;
+use App\Filament\Resources\Primitives\PrimitiveResource;
 use App\Models\Composite;
 use App\Models\Primitive;
+use App\Models\PrimitiveType;
 use App\Services\CompositeRunService;
 use App\Services\LayoutSlotService;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ViewRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
+use Illuminate\Validation\ValidationException;
 
 class ViewComposite extends ViewRecord
 {
@@ -30,7 +37,7 @@ class ViewComposite extends ViewRecord
 
     protected function getHeaderActions(): array
     {
-        return [$this->rerenderAction()];
+        return [$this->rerenderAction(), $this->promoteAction()];
     }
 
     private function rerenderAction(): Action
@@ -75,6 +82,55 @@ class ViewComposite extends ViewRecord
                 $composite = app(CompositeRunService::class)->rerender($record, $bindings, $values, (int) auth()->id());
 
                 return redirect(CompositeResource::getUrl('view', ['record' => $composite]));
+            });
+    }
+
+    private function promoteAction(): Action
+    {
+        return Action::make('promote')
+            ->label('Promote')
+            ->icon('heroicon-o-arrow-up-circle')
+            ->color('info')
+            ->modalHeading('Promote to primitive')
+            ->schema([
+                Select::make('primitive_type_id')
+                    ->label('Primitive type')
+                    ->options(
+                        PrimitiveType::query()
+                            ->orderBy('layer')
+                            ->orderBy('name')
+                            ->get()
+                            ->mapWithKeys(fn (PrimitiveType $type): array => [
+                                $type->id => "{$type->name} (layer {$type->layer})",
+                            ])
+                    )
+                    ->required()
+                    ->native(false),
+
+                TextInput::make('name')->required(),
+
+                TagsInput::make('tags'),
+            ])
+            ->action(function (array $data, Composite $record) {
+                try {
+                    $primitive = app(PromoteCompositeAction::class)(
+                        $record,
+                        PrimitiveType::findOrFail($data['primitive_type_id']),
+                        $data['name'],
+                        array_values($data['tags'] ?? []),
+                        auth()->user(),
+                    );
+                } catch (ValidationException $exception) {
+                    Notification::make()
+                        ->title('Composite could not be promoted')
+                        ->body(implode("\n", Arr::flatten($exception->errors())))
+                        ->danger()
+                        ->send();
+
+                    return null;
+                }
+
+                return redirect(PrimitiveResource::getUrl('view', ['record' => $primitive]));
             });
     }
 }

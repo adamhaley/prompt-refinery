@@ -103,4 +103,14 @@ class ViewPrimitiveTest extends TestCase
         Livewire::test(ViewPrimitive::class, ['record' => $primitive->getRouteKey()])
             ->assertActionHidden('retire');
     }
+
+    public function test_shows_composite_link_when_promoted_from_composite(): void
+    {
+        $composite = \App\Models\Composite::factory()->create();
+        $primitive = Primitive::factory()->create(['composite_id' => $composite->id]);
+
+        Livewire::test(ViewPrimitive::class, ['record' => $primitive->getRouteKey()])
+            ->assertSee('Composite')
+            ->assertSee(\App\Filament\Resources\Composites\CompositeResource::getUrl('view', ['record' => $composite]));
+    }
 }

@@ -113,4 +113,32 @@ class CompositeResourceTest extends TestCase
         $page->assertHasNoActionErrors()->assertRedirect(CompositeResource::getUrl('view', ['record' => $child]));
         $this->assertSame(['icon' => $new->id], $child->bindings);
     }
+
+    public function test_promote_action_creates_primitive_and_redirects(): void
+    {
+        Storage::fake('artifacts');
+        config(['filesystems.artifacts_disk' => 'artifacts']);
+        $type = PrimitiveType::factory()->create([
+            'layer' => 2,
+            'allowed_mime_types' => ['image/png'],
+            'aspect_ratio' => null,
+            'min_width' => null,
+            'max_width' => null,
+            'min_height' => null,
+            'max_height' => null,
+            'background_rule' => \App\Enums\BackgroundRule::Any,
+            'post_processing_steps' => [],
+        ]);
+        $composite = $this->renderedComposite();
+        $composite->renderArtifact->update(['path' => 'renders/r.png']);
+        Storage::disk('artifacts')->put('renders/r.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
+
+        $page = Livewire::test(ViewComposite::class, ['record' => $composite->getKey()])
+            ->assertActionExists('promote')
+            ->callAction('promote', ['primitive_type_id' => $type->id, 'name' => 'Card', 'tags' => ['a']]);
+
+        $primitive = Primitive::query()->where('composite_id', $composite->id)->firstOrFail();
+        $page->assertHasNoActionErrors()
+            ->assertRedirect(\App\Filament\Resources\Primitives\PrimitiveResource::getUrl('view', ['record' => $primitive]));
+    }
 }
