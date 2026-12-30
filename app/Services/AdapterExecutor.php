@@ -66,6 +66,7 @@ class AdapterExecutor
             'prompt_id' => $version->prompt_id,
             'prompt_version_id' => $version->id,
             'adapter_id' => $adapter->id,
+            'style_spec_version_id' => $version->style_spec_version_id,
             'initiated_by' => $initiatedBy,
             'status' => TestRunStatus::Running,
         ]);

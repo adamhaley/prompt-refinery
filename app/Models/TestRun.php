@@ -13,6 +13,7 @@ class TestRun extends Model
         'prompt_id',
         'prompt_version_id',
         'adapter_id',
+        'style_spec_version_id',
         'model',
         'initiated_by',
         'rendered_request',
@@ -46,6 +47,11 @@ class TestRun extends Model
     public function promptVersion(): BelongsTo
     {
         return $this->belongsTo(PromptVersion::class);
+    }
+
+    public function styleSpecVersion(): BelongsTo
+    {
+        return $this->belongsTo(PromptVersion::class, 'style_spec_version_id');
     }
 
     public function adapter(): BelongsTo

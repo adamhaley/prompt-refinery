@@ -216,4 +216,17 @@ class AdapterExecutorTest extends TestCase
         $this->assertNull($run->batch_id);
         $this->assertNull($run->variant_index);
     }
+
+    #[Test]
+    public function it_records_the_style_spec_version_id_on_the_run(): void
+    {
+        $spec = $this->createPromptVersion();
+        $version = $this->createPromptVersion();
+        $version->update(['style_spec_version_id' => $spec->id]);
+
+        $run = app(AdapterExecutor::class)->run(AdapterFactory::new()->create(), $version->fresh(), User::factory()->create()->id);
+
+        $this->assertSame($spec->id, $run->style_spec_version_id);
+        $this->assertTrue($run->styleSpecVersion->is($spec));
+    }
 }

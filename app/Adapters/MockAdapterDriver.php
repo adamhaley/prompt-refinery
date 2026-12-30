@@ -8,6 +8,7 @@ use App\Contracts\AdapterOutputFile;
 use App\Enums\AdapterCategory;
 use App\Models\Adapter;
 use App\Models\PromptVersion;
+use App\Services\StyleSpecInjector;
 
 class MockAdapterDriver implements AdapterDriverInterface
 {
@@ -25,7 +26,7 @@ class MockAdapterDriver implements AdapterDriverInterface
 
     private const PLACEHOLDER_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
-    public function __construct(private bool $simulateDelay = true) {}
+    public function __construct(private bool $simulateDelay = true, private ?StyleSpecInjector $styleSpecInjector = null) {}
 
     public function execute(Adapter $adapter, PromptVersion $version): AdapterExecutionResult
     {
@@ -113,8 +114,10 @@ class MockAdapterDriver implements AdapterDriverInterface
     {
         $messages = [];
 
-        if ($version->system_prompt && $adapter->supports_system_prompt) {
-            $messages[] = ['role' => 'system', 'content' => $version->system_prompt];
+        $systemPrompt = ($this->styleSpecInjector ?? new StyleSpecInjector)->systemPromptFor($version);
+
+        if ($systemPrompt && $adapter->supports_system_prompt) {
+            $messages[] = ['role' => 'system', 'content' => $systemPrompt];
         }
 
         if ($version->developer_prompt) {
@@ -130,6 +133,7 @@ class MockAdapterDriver implements AdapterDriverInterface
             'messages' => $messages,
             'max_tokens' => 1024,
             'temperature' => 0.7,
+            'style_spec_version_id' => $version->style_spec_version_id,
         ];
     }
 

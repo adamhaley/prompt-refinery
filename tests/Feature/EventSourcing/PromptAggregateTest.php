@@ -231,4 +231,50 @@ class PromptAggregateTest extends TestCase
 
         $this->assertSame([], $event->referenceImages);
     }
+
+    #[Test]
+    public function it_stores_the_style_spec_version_id_on_create_and_add_version(): void
+    {
+        $spec = $this->createPrompt(['kind' => PromptKind::StyleSpec->value])->currentVersion;
+        $prompt = $this->createPrompt(['styleSpecVersionId' => $spec->id]);
+
+        $this->assertSame($spec->id, $prompt->currentVersion->style_spec_version_id);
+        $this->assertTrue($prompt->currentVersion->styleSpecVersion->is($spec));
+
+        Model::unguarded(fn () => PromptAggregate::retrieve($prompt->id)
+            ->addVersion(
+                branchName: 'main',
+                parentVersionId: $prompt->current_version_id,
+                createdBy: $this->user->id,
+                styleSpecVersionId: $spec->id,
+            )
+            ->persist());
+
+        $this->assertSame($spec->id, $prompt->fresh()->currentVersion->style_spec_version_id);
+    }
+
+    #[Test]
+    public function it_copies_the_style_spec_version_id_when_restoring(): void
+    {
+        $spec = $this->createPrompt(['kind' => PromptKind::StyleSpec->value])->currentVersion;
+        $prompt = $this->createPrompt(['styleSpecVersionId' => $spec->id]);
+        $originalVersionId = $prompt->current_version_id;
+
+        Model::unguarded(fn () => PromptAggregate::retrieve($prompt->id)
+            ->addVersion(branchName: 'main', parentVersionId: $originalVersionId, createdBy: $this->user->id)
+            ->persist());
+
+        $this->assertNull($prompt->fresh()->currentVersion->style_spec_version_id);
+
+        Model::unguarded(fn () => PromptAggregate::retrieve($prompt->id)
+            ->restoreVersion(
+                fromVersionId: $originalVersionId,
+                branchName: 'main',
+                parentVersionId: $prompt->fresh()->current_version_id,
+                restoredBy: $this->user->id,
+            )
+            ->persist());
+
+        $this->assertSame($spec->id, $prompt->fresh()->currentVersion->style_spec_version_id);
+    }
 }
