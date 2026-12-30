@@ -9,4 +9,13 @@ return [
         'timeout' => (int) env('REFINERY_RENDERER_TIMEOUT', 60),
         'device_scale_factor' => (float) env('REFINERY_RENDERER_DEVICE_SCALE_FACTOR', 1),
     ],
+
+    /*
+    | USD per million tokens, keyed by model id.
+    */
+    'pricing' => [
+        'claude-opus-4-8' => ['input' => 15.0, 'output' => 75.0],
+        'claude-sonnet-4-6' => ['input' => 3.0, 'output' => 15.0],
+        'claude-haiku-4-5' => ['input' => 1.0, 'output' => 5.0],
+    ],
 ];
