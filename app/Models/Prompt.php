@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AdapterCategory;
+use App\Enums\PromptKind;
 use App\Enums\PromptStatus;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -17,6 +18,7 @@ class Prompt extends Model
         'name',
         'slug',
         'summary',
+        'kind',
         'status',
         'current_version_id',
         'created_by',
@@ -27,6 +29,7 @@ class Prompt extends Model
     {
         return [
             'status' => PromptStatus::class,
+            'kind' => PromptKind::class,
         ];
     }
 
