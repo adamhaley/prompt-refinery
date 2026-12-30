@@ -3,13 +3,17 @@
 namespace App\Filament\Resources\Prompts\Schemas;
 
 use App\Enums\AdapterCategory;
+use App\Enums\PromptKind;
 use App\Models\Prompt;
+use App\Models\PromptVersion;
 use Filament\Forms\Components\CheckboxList;
-use Filament\Schemas\Components\Section;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Set;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Str;
 
@@ -23,6 +27,15 @@ class PromptForm
                     ->description('Metadata that describes this prompt as a long-lived asset.')
                     ->columns(2)
                     ->schema([
+                        Select::make('kind')
+                            ->options(collect(PromptKind::cases())->mapWithKeys(fn (PromptKind $k) => [$k->value => $k->label()]))
+                            ->default(PromptKind::Generation->value)
+                            ->native(false)
+                            ->required()
+                            ->live()
+                            ->visible(fn (string $operation) => $operation === 'create')
+                            ->columnSpanFull(),
+
                         TextInput::make('name')
                             ->required()
                             ->maxLength(255)
@@ -60,6 +73,32 @@ class PromptForm
                             ->required()
                             ->helperText('Which branch this version belongs to.'),
 
+                        FileUpload::make('reference_images')
+                            ->label('Reference Images')
+                            ->multiple()
+                            ->image()
+                            ->acceptedFileTypes(['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'])
+                            ->disk('artifacts')
+                            ->directory('reference-images')
+                            ->visible(fn (Get $get, ?Prompt $record) => self::kindOf($get, $record) === PromptKind::StyleSpec)
+                            ->helperText('On edit, leave empty to keep the current version\'s reference images.'),
+
+                        Select::make('style_spec_version_id')
+                            ->label('Style Spec')
+                            ->options(fn (): array => PromptVersion::query()
+                                ->whereHas('prompt', fn ($query) => $query->where('kind', PromptKind::StyleSpec))
+                                ->with('prompt')
+                                ->orderBy('prompt_id')
+                                ->orderBy('branch_name')
+                                ->orderBy('version_number')
+                                ->get()
+                                ->mapWithKeys(fn (PromptVersion $v): array => [$v->id => StyleSpecEntries::versionLabel($v)])
+                                ->all())
+                            ->searchable()
+                            ->native(false)
+                            ->nullable()
+                            ->visible(fn (Get $get, ?Prompt $record) => self::kindOf($get, $record) === PromptKind::Generation),
+
                         TextInput::make('title')
                             ->maxLength(255)
                             ->helperText('Optional short title for this version.'),
@@ -82,5 +121,12 @@ class PromptForm
                             ->helperText('Describe what changed in this version (like a commit message).'),
                     ]),
             ]);
+    }
+
+    private static function kindOf(Get $get, ?Prompt $record): PromptKind
+    {
+        return $record?->kind
+            ?? PromptKind::tryFrom((string) $get('kind'))
+            ?? PromptKind::Generation;
     }
 }
