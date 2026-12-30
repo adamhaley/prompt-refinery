@@ -21,6 +21,7 @@ class Primitive extends Model
         'artifact_id',
         'test_run_id',
         'prompt_version_id',
+        'style_spec_version_id',
         'adapter_id',
         'tags',
         'post_processing_applied',
@@ -65,6 +66,11 @@ class Primitive extends Model
     public function promptVersion(): BelongsTo
     {
         return $this->belongsTo(PromptVersion::class);
+    }
+
+    public function styleSpecVersion(): BelongsTo
+    {
+        return $this->belongsTo(PromptVersion::class, 'style_spec_version_id');
     }
 
     public function adapter(): BelongsTo

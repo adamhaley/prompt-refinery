@@ -3,6 +3,7 @@
 namespace Tests\Feature\Filament\Resources\Primitives\Pages;
 
 use App\Enums\PrimitiveStatus;
+use App\Enums\PromptKind;
 use App\Filament\Resources\Primitives\Pages\ViewPrimitive;
 use App\Filament\Resources\TestRuns\TestRunResource;
 use App\Models\Primitive;
@@ -10,10 +11,12 @@ use App\Models\User;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
+use Tests\Feature\Concerns\CreatesTestRuns;
 use Tests\TestCase;
 
 class ViewPrimitiveTest extends TestCase
 {
+    use CreatesTestRuns;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -48,6 +51,26 @@ class ViewPrimitiveTest extends TestCase
             ->assertSeeHtml('src="'.e(route('artifacts.show', $primitive->artifact)).'"')
             ->assertSeeHtml('href="'.e(route('artifacts.download', $primitive->artifact)).'"')
             ->assertSeeHtml('href="'.e(TestRunResource::getUrl('view', ['record' => $primitive->testRun])).'"');
+    }
+
+    public function test_shows_style_spec_in_provenance(): void
+    {
+        $spec = $this->createPromptVersion();
+        $spec->prompt->update(['name' => 'Brand Look', 'kind' => PromptKind::StyleSpec]);
+        $primitive = Primitive::factory()->create(['style_spec_version_id' => $spec->id]);
+
+        Livewire::test(ViewPrimitive::class, ['record' => $primitive->getRouteKey()])
+            ->assertSee('Style spec')
+            ->assertSee(sprintf('Brand Look (%s v%s)', $spec->branch_name, $spec->version_number));
+    }
+
+    public function test_style_spec_shows_placeholder_when_missing(): void
+    {
+        $primitive = Primitive::factory()->create();
+
+        Livewire::test(ViewPrimitive::class, ['record' => $primitive->getRouteKey()])
+            ->assertSee('Style spec')
+            ->assertSeeHtml('—');
     }
 
     public function test_non_image_shows_download_without_img(): void
