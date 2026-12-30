@@ -15,6 +15,7 @@ use App\Models\Composite;
 use App\Models\Primitive;
 use App\Models\PrimitiveType;
 use App\Models\PromptVersion;
+use App\Models\TestRun;
 use App\Models\User;
 use App\Services\CompositeRunService;
 use Database\Factories\AdapterFactory;
@@ -240,6 +241,83 @@ class CompositeRunServiceTest extends TestCase
         $this->assertNull($composite->layout_artifact_id);
         $this->assertNull($composite->render_artifact_id);
         $this->assertSame([], $this->renderer->calls);
+    }
+
+    private function originalComposite(): Composite
+    {
+        $version = $this->layoutVersion();
+        $composite = app(CompositeRunService::class)->run($this->codingAdapter(), $version, ['icon' => $this->iconPrimitive()->id], ['headline' => 'Hi'], User::factory()->create()->id);
+        $this->renderer->calls = [];
+
+        return $composite;
+    }
+
+    #[Test]
+    public function it_rerenders_with_swapped_primitives_without_calling_an_adapter(): void
+    {
+        $original = $this->originalComposite();
+        $swapped = $this->iconPrimitive();
+        $testRunCount = TestRun::query()->count();
+        $this->app->bind(MockAdapterDriver::class, fn () => $this->fail('Driver must not be resolved.'));
+        $userId = User::factory()->create()->id;
+
+        $composite = app(CompositeRunService::class)->rerender($original, ['icon' => $swapped->id], ['headline' => 'Bye'], $userId);
+
+        $this->assertNotSame($original->id, $composite->id);
+        $this->assertSame($original->id, $composite->parent_composite_id);
+        $this->assertSame(CompositeStatus::Rendered, $composite->status);
+        $this->assertSame($original->test_run_id, $composite->test_run_id);
+        $this->assertSame($original->layout_prompt_version_id, $composite->layout_prompt_version_id);
+        $this->assertSame($original->layout_artifact_id, $composite->layout_artifact_id);
+        $this->assertSame(['icon' => $swapped->id], $composite->bindings);
+        $this->assertSame(['headline' => 'Bye'], $composite->values);
+        $this->assertSame($userId, $composite->created_by);
+        $this->assertNotSame($original->render_artifact_id, $composite->render_artifact_id);
+        $this->assertSame('render.png', $composite->renderArtifact->filename);
+        $this->assertSame($original->test_run_id, $composite->renderArtifact->test_run_id);
+        $this->assertSame($testRunCount, TestRun::query()->count());
+        $this->assertCount(1, $this->renderer->calls);
+        $this->assertStringContainsString('<svg id="bound-icon"/>', $this->renderer->calls[0]['html']);
+    }
+
+    #[Test]
+    public function it_rejects_invalid_bindings_when_rerendering(): void
+    {
+        $original = $this->originalComposite();
+        $count = Composite::query()->count();
+
+        try {
+            app(CompositeRunService::class)->rerender($original, ['icon' => Primitive::factory()->create()->id], [], User::factory()->create()->id);
+            $this->fail('Expected a validation exception.');
+        } catch (ValidationException $e) {
+            $this->assertSame(['Slot icon needs a test-icon primitive.'], $e->errors()['bindings']);
+        }
+
+        $this->assertSame($count, Composite::query()->count());
+        $this->assertSame([], $this->renderer->calls);
+    }
+
+    #[Test]
+    public function it_rejects_missing_bindings_when_rerendering(): void
+    {
+        $original = $this->originalComposite();
+
+        $this->expectException(ValidationException::class);
+
+        app(CompositeRunService::class)->rerender($original, [], [], User::factory()->create()->id);
+    }
+
+    #[Test]
+    public function it_records_a_failed_composite_when_the_rerender_fails(): void
+    {
+        $original = $this->originalComposite();
+        $this->fakeRenderer(RenderResult::failure('Chromium crashed'));
+
+        $composite = app(CompositeRunService::class)->rerender($original, $original->bindings, [], User::factory()->create()->id);
+
+        $this->assertSame(CompositeStatus::Failed, $composite->status);
+        $this->assertSame('Chromium crashed', $composite->error_message);
+        $this->assertSame($original->id, $composite->parent_composite_id);
     }
 
     #[Test]

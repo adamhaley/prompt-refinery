@@ -2,13 +2,18 @@
 
 namespace Tests\Feature\Filament\Resources\Composites;
 
+use App\Contracts\RendererInterface;
+use App\Contracts\RenderResult;
+use App\Filament\Resources\Composites\CompositeResource;
 use App\Filament\Resources\Composites\Pages\ListComposites;
 use App\Filament\Resources\Composites\Pages\ViewComposite;
 use App\Models\Artifact;
 use App\Models\Composite;
 use App\Models\Primitive;
+use App\Models\PrimitiveType;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -77,5 +82,35 @@ class CompositeResourceTest extends TestCase
 
         Livewire::test(ViewComposite::class, ['record' => $composite->getKey()])
             ->assertSee('Renderer exploded.');
+    }
+
+    public function test_rerender_action_creates_child_composite_and_redirects(): void
+    {
+        Storage::fake('artifacts');
+        $renderer = new class implements RendererInterface
+        {
+            public function render(string $html, int $width, int $height): RenderResult
+            {
+                return RenderResult::success('png-bytes');
+            }
+        };
+        $this->app->instance(RendererInterface::class, $renderer);
+
+        $type = PrimitiveType::factory()->create(['slug' => 'ui-icon']);
+        $old = Primitive::factory()->create(['primitive_type_id' => $type->id]);
+        $new = Primitive::factory()->create(['primitive_type_id' => $type->id]);
+        $composite = $this->renderedComposite(['bindings' => ['icon' => $old->id]]);
+        $composite->layoutPromptVersion->update(['user_prompt_template' => 'Title {{headline}} {{icon:ui-icon}}']);
+        Storage::disk('artifacts')->put($composite->layoutArtifact->path, '<main>{{icon}} {{headline}}</main>');
+        $new->artifact->update(['mime_type' => 'image/svg+xml']);
+        Storage::disk('artifacts')->put($new->artifact->path, '<svg/>');
+
+        $page = Livewire::test(ViewComposite::class, ['record' => $composite->getKey()])
+            ->assertActionExists('rerender')
+            ->callAction('rerender', ['bindings' => ['icon' => $new->id], 'values' => ['headline' => 'Yo']]);
+
+        $child = Composite::query()->where('parent_composite_id', $composite->id)->firstOrFail();
+        $page->assertHasNoActionErrors()->assertRedirect(CompositeResource::getUrl('view', ['record' => $child]));
+        $this->assertSame(['icon' => $new->id], $child->bindings);
     }
 }

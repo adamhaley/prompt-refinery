@@ -95,6 +95,63 @@ class CompositeRunService
     }
 
     /**
+     * Re-render a composite's stored layout with different primitives and values.
+     * No adapter is called: the new composite reuses the original test run and layout.
+     *
+     * @param  array<string, int|string|Primitive>  $bindings
+     * @param  array<string, string>  $values
+     *
+     * @throws ValidationException when a slot is unbound, mistyped or bound to an inactive primitive.
+     */
+    public function rerender(Composite $composite, array $bindings, array $values, int $userId): Composite
+    {
+        $template = (string) $composite->layoutPromptVersion?->user_prompt_template;
+        $primitives = $this->resolvePrimitives($bindings);
+        $failures = $this->layoutSlots->bindingFailures($this->layoutSlots->slots($template), $primitives);
+
+        if ($failures !== []) {
+            throw ValidationException::withMessages(['bindings' => $failures]);
+        }
+
+        $child = new Composite([
+            'test_run_id' => $composite->test_run_id,
+            'layout_prompt_version_id' => $composite->layout_prompt_version_id,
+            'layout_artifact_id' => $composite->layout_artifact_id,
+            'parent_composite_id' => $composite->id,
+            'bindings' => array_map(fn (Primitive $primitive): int => $primitive->id, $primitives),
+            'values' => $values,
+            'width' => $composite->width,
+            'height' => $composite->height,
+            'created_by' => $userId,
+        ]);
+
+        try {
+            $layoutCode = $composite->layoutArtifact?->contents();
+
+            if ($layoutCode === null || trim($layoutCode) === '') {
+                return $this->fail($child, self::NO_LAYOUT_MESSAGE);
+            }
+
+            $html = $this->layoutSlots->fillLayout($layoutCode, $primitives, $values);
+            $result = $this->renderer->render($html, $composite->width, $composite->height);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return $this->fail($child, $e->getMessage());
+        }
+
+        if (! $result->succeeded || $result->png === null) {
+            return $this->fail($child, $result->errorMessage ?? 'Render failed.');
+        }
+
+        $child->render_artifact_id = ($this->storeArtifact)($composite->testRun, 'render.png', 'image/png', $result->png)->id;
+        $child->status = CompositeStatus::Rendered;
+        $child->save();
+
+        return $child;
+    }
+
+    /**
      * @param  array<string, int|string|Primitive>  $bindings
      * @return array<string, Primitive>
      */
