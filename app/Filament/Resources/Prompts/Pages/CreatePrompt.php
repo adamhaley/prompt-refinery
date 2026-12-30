@@ -2,11 +2,13 @@
 
 namespace App\Filament\Resources\Prompts\Pages;
 
+use App\Enums\PromptKind;
 use App\EventSourcing\Aggregates\PromptAggregate;
 use App\Filament\Resources\Prompts\PromptResource;
 use App\Models\Prompt;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class CreatePrompt extends CreateRecord
@@ -19,8 +21,9 @@ class CreatePrompt extends CreateRecord
     {
         $promptId = (string) Str::uuid();
         $userId = auth()->id();
+        $kind = PromptKind::tryFrom((string) ($data['kind'] ?? '')) ?? PromptKind::Generation;
 
-        PromptAggregate::retrieve($promptId)->create(
+        Model::unguarded(fn () => PromptAggregate::retrieve($promptId)->create(
             name: $data['name'],
             slug: $data['slug'],
             summary: $data['summary'] ?? null,
@@ -31,8 +34,32 @@ class CreatePrompt extends CreateRecord
             userPromptTemplate: $data['user_prompt_template'] ?? null,
             developerPrompt: $data['developer_prompt'] ?? null,
             notes: $data['notes'] ?? null,
-        )->persist();
+            kind: $kind->value,
+            referenceImages: $kind === PromptKind::StyleSpec ? $this->referenceImageEntries($data['reference_images'] ?? []) : [],
+            styleSpecVersionId: $kind === PromptKind::Generation ? ($data['style_spec_version_id'] ?? null) : null,
+        )->persist());
 
         return Prompt::findOrFail($promptId);
+    }
+
+    /**
+     * @param  array<int, string>  $paths
+     * @return array<int, array{disk: string, path: string, filename: string, mime_type: string, size_bytes: int, caption: null}>
+     */
+    private function referenceImageEntries(array $paths): array
+    {
+        $disk = Storage::disk('artifacts');
+
+        return collect($paths)
+            ->values()
+            ->map(fn (string $path): array => [
+                'disk' => 'artifacts',
+                'path' => $path,
+                'filename' => basename($path),
+                'mime_type' => (string) $disk->mimeType($path),
+                'size_bytes' => (int) $disk->size($path),
+                'caption' => null,
+            ])
+            ->all();
     }
 }

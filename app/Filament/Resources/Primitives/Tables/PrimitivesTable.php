@@ -4,8 +4,10 @@ namespace App\Filament\Resources\Primitives\Tables;
 
 use App\Actions\RetirePrimitiveAction;
 use App\Enums\PrimitiveStatus;
+use App\Enums\PromptKind;
 use App\Models\Primitive;
 use App\Models\PrimitiveType;
+use App\Models\Prompt;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Tables\Columns\ImageColumn;
@@ -67,6 +69,13 @@ class PrimitivesTable
                     ])
                     ->query(fn (Builder $query, array $data): Builder => filled($data['tag'] ?? null)
                         ? $query->whereJsonContains('tags', $data['tag'])
+                        : $query),
+
+                SelectFilter::make('style_spec')
+                    ->label('Style spec')
+                    ->options(fn (): array => Prompt::query()->where('kind', PromptKind::StyleSpec)->orderBy('name')->pluck('name', 'id')->all())
+                    ->query(fn (Builder $query, array $data): Builder => filled($data['value'] ?? null)
+                        ? $query->whereHas('styleSpecVersion', fn (Builder $version): Builder => $version->where('prompt_id', $data['value']))
                         : $query),
 
                 SelectFilter::make('status')

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Prompts\RelationManagers;
 
 use App\EventSourcing\Aggregates\PromptAggregate;
+use App\Filament\Resources\Prompts\Schemas\StyleSpecEntries;
 use App\Models\Prompt;
 use App\Models\PromptVersion;
 use Filament\Actions\Action;
@@ -86,6 +87,7 @@ class VersionsRelationManager extends RelationManager
                                 TextEntry::make('system_prompt')->label('System Prompt')->prose()->columnSpanFull(),
                                 TextEntry::make('user_prompt_template')->label('User Prompt Template')->prose()->columnSpanFull(),
                                 TextEntry::make('developer_prompt')->label('Developer Prompt')->prose()->columnSpanFull(),
+                                ...StyleSpecEntries::make(fn (): PromptVersion => $record),
                             ]),
                     ])
                     ->fillForm(fn (PromptVersion $record): array => $record->toArray()),

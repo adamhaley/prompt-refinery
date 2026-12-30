@@ -8,6 +8,7 @@ use App\Contracts\AdapterOutputFile;
 use App\Enums\AdapterCategory;
 use App\Models\Adapter;
 use App\Models\PromptVersion;
+use App\Services\StyleSpecInjector;
 
 class MockAdapterDriver implements AdapterDriverInterface
 {
@@ -25,7 +26,7 @@ class MockAdapterDriver implements AdapterDriverInterface
 
     private const PLACEHOLDER_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
-    public function __construct(private bool $simulateDelay = true) {}
+    public function __construct(private bool $simulateDelay = true, private ?StyleSpecInjector $styleSpecInjector = null) {}
 
     public function execute(Adapter $adapter, PromptVersion $version): AdapterExecutionResult
     {
@@ -113,8 +114,10 @@ class MockAdapterDriver implements AdapterDriverInterface
     {
         $messages = [];
 
-        if ($version->system_prompt && $adapter->supports_system_prompt) {
-            $messages[] = ['role' => 'system', 'content' => $version->system_prompt];
+        $systemPrompt = ($this->styleSpecInjector ?? new StyleSpecInjector)->systemPromptFor($version);
+
+        if ($systemPrompt && $adapter->supports_system_prompt) {
+            $messages[] = ['role' => 'system', 'content' => $systemPrompt];
         }
 
         if ($version->developer_prompt) {
@@ -130,6 +133,7 @@ class MockAdapterDriver implements AdapterDriverInterface
             'messages' => $messages,
             'max_tokens' => 1024,
             'temperature' => 0.7,
+            'style_spec_version_id' => $version->style_spec_version_id,
         ];
     }
 
@@ -172,7 +176,7 @@ class MockAdapterDriver implements AdapterDriverInterface
             ],
             AdapterCategory::Coding => [
                 new AdapterOutputFile('mock-output.svg', 'image/svg+xml', $this->iconSvg()),
-                new AdapterOutputFile('index.html', 'text/html', $this->htmlDocument($title)),
+                new AdapterOutputFile('index.html', 'text/html', $this->htmlDocument($title, $this->layoutTokens((string) $version->user_prompt_template))),
             ],
             default => [],
         };
@@ -218,10 +222,37 @@ class MockAdapterDriver implements AdapterDriverInterface
             .'</svg>';
     }
 
-    private function htmlDocument(string $title): string
+    /**
+     * The fill tokens a layout for this prompt should contain: every token listed
+     * under the "Primitive slots:" paragraph, plus {{headline}} when the prompt has it.
+     *
+     * @return list<string>
+     */
+    private function layoutTokens(string $userPrompt): array
+    {
+        $tokens = [];
+        $slotsAt = strpos($userPrompt, 'Primitive slots:');
+
+        if ($slotsAt !== false) {
+            preg_match_all('/^- (\{\{[a-z][a-z0-9_]*\}\})/m', substr($userPrompt, $slotsAt), $matches);
+            $tokens = $matches[1];
+        }
+
+        if (str_contains($userPrompt, '{{headline}}')) {
+            $tokens[] = '{{headline}}';
+        }
+
+        return array_values(array_unique($tokens));
+    }
+
+    /**
+     * @param  list<string>  $tokens
+     */
+    private function htmlDocument(string $title, array $tokens = []): string
     {
         $escaped = htmlspecialchars($title, ENT_QUOTES, 'UTF-8');
+        $tokenMarkup = implode('', array_map(fn (string $token): string => "<div>{$token}</div>\n", $tokens));
 
-        return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>{$escaped}</title>\n</head>\n<body>\n<h1>{$escaped}</h1>\n<p>Mock generated page for this prompt version.</p>\n</body>\n</html>\n";
+        return "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>{$escaped}</title>\n</head>\n<body>\n<h1>{$escaped}</h1>\n<p>Mock generated page for this prompt version.</p>\n{$tokenMarkup}</body>\n</html>\n";
     }
 }

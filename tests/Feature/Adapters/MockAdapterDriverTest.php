@@ -132,4 +132,50 @@ class MockAdapterDriverTest extends TestCase
             $this->assertStringContainsString('&lt;script&gt;', $file->contents);
         }
     }
+
+    #[Test]
+    public function it_injects_the_style_spec_into_the_rendered_request(): void
+    {
+        $spec = $this->createPromptVersion();
+        $spec->update(['system_prompt' => 'Use warm tones.']);
+        $version = $this->createPromptVersion();
+        $version->update(['style_spec_version_id' => $spec->id]);
+
+        $adapter = \Database\Factories\AdapterFactory::new()->create(['supports_system_prompt' => true]);
+        $result = (new MockAdapterDriver(false))->execute($adapter, $version->fresh());
+
+        $this->assertSame($spec->id, $result->renderedRequest['style_spec_version_id']);
+        $system = $result->renderedRequest['messages'][0]['content'];
+        $this->assertStringContainsString('You are a helpful assistant.', $system);
+        $this->assertStringContainsString('Style spec: Test Prompt (main v1)', $system);
+        $this->assertStringContainsString('Use warm tones.', $system);
+    }
+
+    #[Test]
+    public function its_coding_layout_includes_the_listed_slot_tokens_and_headline(): void
+    {
+        $adapter = \Database\Factories\AdapterFactory::new()->create(['category' => AdapterCategory::Coding]);
+        $version = $this->createPromptVersion();
+        $version->user_prompt_template = "Card {{headline}} with {{icon}}.\n\nPrimitive slots: write each literal token below exactly where that primitive goes.\n- {{icon}} (SVG icon)\n- {{logo}} (Logo)";
+
+        $result = (new MockAdapterDriver(false))->execute($adapter, $version);
+        $html = collect($result->outputFiles)->firstWhere('filename', 'index.html')->contents;
+
+        $this->assertStringContainsString('{{icon}}', $html);
+        $this->assertStringContainsString('{{logo}}', $html);
+        $this->assertStringContainsString('{{headline}}', $html);
+    }
+
+    #[Test]
+    public function its_coding_layout_has_no_tokens_without_slots_or_headline(): void
+    {
+        $adapter = \Database\Factories\AdapterFactory::new()->create(['category' => AdapterCategory::Coding]);
+        $version = $this->createPromptVersion();
+        $version->user_prompt_template = 'Mention {{other}} but list nothing.';
+
+        $result = (new MockAdapterDriver(false))->execute($adapter, $version);
+        $html = collect($result->outputFiles)->firstWhere('filename', 'index.html')->contents;
+
+        $this->assertStringNotContainsString('{{', $html);
+    }
 }

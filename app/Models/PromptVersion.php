@@ -22,6 +22,7 @@ class PromptVersion extends Model
         'system_prompt',
         'user_prompt_template',
         'developer_prompt',
+        'style_spec_version_id',
         'notes',
         'is_restored',
         'restored_from_version_id',
@@ -60,6 +61,16 @@ class PromptVersion extends Model
     public function restoredFrom(): BelongsTo
     {
         return $this->belongsTo(PromptVersion::class, 'restored_from_version_id');
+    }
+
+    public function styleSpecVersion(): BelongsTo
+    {
+        return $this->belongsTo(PromptVersion::class, 'style_spec_version_id');
+    }
+
+    public function referenceImages(): HasMany
+    {
+        return $this->hasMany(PromptReferenceImage::class)->orderBy('position');
     }
 
     public function testRuns(): HasMany

@@ -17,5 +17,8 @@ class PromptVersionCreated extends ShouldBeStored
         public readonly ?string $developerPrompt,
         public readonly ?string $notes,
         public readonly int $createdBy,
+        /** @var array<int, array{disk: string, path: string, filename: string, mime_type: string, size_bytes: int, caption: ?string}> */
+        public readonly array $referenceImages = [],
+        public readonly ?string $styleSpecVersionId = null,
     ) {}
 }

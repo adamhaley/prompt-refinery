@@ -216,4 +216,34 @@ class AdapterExecutorTest extends TestCase
         $this->assertNull($run->batch_id);
         $this->assertNull($run->variant_index);
     }
+
+    #[Test]
+    public function it_records_the_style_spec_version_id_on_the_run(): void
+    {
+        $spec = $this->createPromptVersion();
+        $version = $this->createPromptVersion();
+        $version->update(['style_spec_version_id' => $spec->id]);
+
+        $run = app(AdapterExecutor::class)->run(AdapterFactory::new()->create(), $version->fresh(), User::factory()->create()->id);
+
+        $this->assertSame($spec->id, $run->style_spec_version_id);
+        $this->assertTrue($run->styleSpecVersion->is($spec));
+    }
+
+    #[Test]
+    public function it_runs_with_a_replacement_user_prompt_without_saving_it(): void
+    {
+        $version = $this->createPromptVersion();
+        $original = $version->user_prompt_template;
+
+        $run = app(AdapterExecutor::class)->runWithUserPrompt(AdapterFactory::new()->create(), $version, 'Draw a card', User::factory()->create()->id);
+
+        $this->assertSame(TestRunStatus::Completed, $run->status);
+        $this->assertSame($version->id, $run->prompt_version_id);
+        $this->assertSame($version->prompt_id, $run->prompt_id);
+        $this->assertSame('Draw a card', collect($run->rendered_request['messages'])->firstWhere('role', 'user')['content']);
+        $this->assertSame($original, $version->user_prompt_template);
+        $this->assertSame($original, $version->fresh()->user_prompt_template);
+        $this->assertSame(1, PromptVersion::query()->where('prompt_id', $version->prompt_id)->count());
+    }
 }

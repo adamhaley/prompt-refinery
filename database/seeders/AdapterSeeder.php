@@ -15,6 +15,7 @@ class AdapterSeeder extends Seeder
             [
                 'name' => 'Claude Opus 4.8',
                 'slug' => 'anthropic-claude-opus-4-8',
+                'driver_class' => \App\Adapters\AnthropicDriver::class,
                 'category' => 'chat',
                 'provider' => 'Anthropic',
                 'config' => ['model' => 'claude-opus-4-8', 'max_tokens' => 32000],
@@ -26,6 +27,7 @@ class AdapterSeeder extends Seeder
             [
                 'name' => 'Claude Sonnet 4.6',
                 'slug' => 'anthropic-claude-sonnet-4-6',
+                'driver_class' => \App\Adapters\AnthropicDriver::class,
                 'category' => 'chat',
                 'provider' => 'Anthropic',
                 'config' => ['model' => 'claude-sonnet-4-6', 'max_tokens' => 16000],
@@ -37,6 +39,7 @@ class AdapterSeeder extends Seeder
             [
                 'name' => 'Claude Haiku 4.5',
                 'slug' => 'anthropic-claude-haiku-4-5',
+                'driver_class' => \App\Adapters\AnthropicDriver::class,
                 'category' => 'chat',
                 'provider' => 'Anthropic',
                 'config' => ['model' => 'claude-haiku-4-5-20251001', 'max_tokens' => 8096],

@@ -50,7 +50,7 @@ class TestRunSeederTest extends TestCase
 
         $this->seed(DatabaseSeeder::class);
 
-        $this->assertSame(3, $count);
+        $this->assertSame(4, $count);
         $this->assertSame($count, TestRun::count());
     }
 

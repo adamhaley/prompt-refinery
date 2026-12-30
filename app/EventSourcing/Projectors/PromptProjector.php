@@ -13,6 +13,7 @@ use App\EventSourcing\Events\PromptVersionRestored;
 use App\Models\Prompt;
 use App\Models\PromptBranch;
 use App\Models\PromptCategory;
+use App\Models\PromptReferenceImage;
 use App\Models\PromptVersion;
 use Spatie\EventSourcing\EventHandlers\Projectors\Projector;
 
@@ -27,6 +28,7 @@ class PromptProjector extends Projector
             'name' => $event->name,
             'slug' => $event->slug,
             'summary' => $event->summary,
+            'kind' => $event->kind,
             'status' => PromptStatus::Draft,
             'current_version_id' => $event->initialVersionId,
             'created_by' => $event->createdBy,
@@ -50,11 +52,14 @@ class PromptProjector extends Projector
             'system_prompt' => $event->systemPrompt,
             'user_prompt_template' => $event->userPromptTemplate,
             'developer_prompt' => $event->developerPrompt,
+            'style_spec_version_id' => $event->styleSpecVersionId,
             'notes' => $event->notes ?? 'Initial version',
             'is_restored' => false,
             'created_by' => $event->createdBy,
             'created_at' => now(),
         ]);
+
+        $this->createReferenceImages($event->initialVersionId, $event->referenceImages);
 
         PromptBranch::create([
             'prompt_id' => $aggregateUuid,
@@ -78,11 +83,14 @@ class PromptProjector extends Projector
             'system_prompt' => $event->systemPrompt,
             'user_prompt_template' => $event->userPromptTemplate,
             'developer_prompt' => $event->developerPrompt,
+            'style_spec_version_id' => $event->styleSpecVersionId,
             'notes' => $event->notes,
             'is_restored' => false,
             'created_by' => $event->createdBy,
             'created_at' => now(),
         ]);
+
+        $this->createReferenceImages($event->versionId, $event->referenceImages);
 
         Prompt::where('id', $aggregateUuid)->update([
             'current_version_id' => $event->versionId,
@@ -104,12 +112,21 @@ class PromptProjector extends Projector
             'system_prompt' => $event->systemPrompt,
             'user_prompt_template' => $event->userPromptTemplate,
             'developer_prompt' => $event->developerPrompt,
+            'style_spec_version_id' => PromptVersion::query()->whereKey($event->restoredFromVersionId)->value('style_spec_version_id'),
             'notes' => $event->notes,
             'is_restored' => true,
             'restored_from_version_id' => $event->restoredFromVersionId,
             'created_by' => $event->restoredBy,
             'created_at' => now(),
         ]);
+
+        PromptReferenceImage::query()
+            ->where('prompt_version_id', $event->restoredFromVersionId)
+            ->orderBy('position')
+            ->get()
+            ->each(fn (PromptReferenceImage $image) => $image->replicate()->fill([
+                'prompt_version_id' => $event->newVersionId,
+            ])->save());
 
         Prompt::where('id', $aggregateUuid)->update([
             'current_version_id' => $event->newVersionId,
@@ -168,5 +185,24 @@ class PromptProjector extends Projector
             'status' => PromptStatus::Active,
             'updated_by' => $event->reactivatedBy,
         ]);
+    }
+
+    /**
+     * @param  array<int, array{disk: string, path: string, filename: string, mime_type: string, size_bytes: int, caption?: ?string}>  $referenceImages
+     */
+    private function createReferenceImages(string $versionId, array $referenceImages): void
+    {
+        foreach (array_values($referenceImages) as $position => $image) {
+            PromptReferenceImage::create([
+                'prompt_version_id' => $versionId,
+                'disk' => $image['disk'],
+                'path' => $image['path'],
+                'filename' => $image['filename'],
+                'mime_type' => $image['mime_type'],
+                'size_bytes' => $image['size_bytes'],
+                'position' => $position,
+                'caption' => $image['caption'] ?? null,
+            ]);
+        }
     }
 }
