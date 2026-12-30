@@ -29,6 +29,19 @@ class AdapterSeederTest extends TestCase
     }
 
     #[Test]
+    public function it_assigns_the_anthropic_driver_to_the_anthropic_adapters(): void
+    {
+        $this->seed(AdapterSeeder::class);
+
+        $adapters = Adapter::where('provider', 'Anthropic')->get();
+
+        $this->assertCount(3, $adapters);
+        foreach ($adapters as $adapter) {
+            $this->assertSame(\App\Adapters\AnthropicDriver::class, $adapter->driver_class);
+        }
+    }
+
+    #[Test]
     public function it_does_not_duplicate_adapters_when_seeded_twice(): void
     {
         $this->seed(AdapterSeeder::class);
