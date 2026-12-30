@@ -132,4 +132,22 @@ class MockAdapterDriverTest extends TestCase
             $this->assertStringContainsString('&lt;script&gt;', $file->contents);
         }
     }
+
+    #[Test]
+    public function it_injects_the_style_spec_into_the_rendered_request(): void
+    {
+        $spec = $this->createPromptVersion();
+        $spec->update(['system_prompt' => 'Use warm tones.']);
+        $version = $this->createPromptVersion();
+        $version->update(['style_spec_version_id' => $spec->id]);
+
+        $adapter = \Database\Factories\AdapterFactory::new()->create(['supports_system_prompt' => true]);
+        $result = (new MockAdapterDriver(false))->execute($adapter, $version->fresh());
+
+        $this->assertSame($spec->id, $result->renderedRequest['style_spec_version_id']);
+        $system = $result->renderedRequest['messages'][0]['content'];
+        $this->assertStringContainsString('You are a helpful assistant.', $system);
+        $this->assertStringContainsString('Style spec: Test Prompt (main v1)', $system);
+        $this->assertStringContainsString('Use warm tones.', $system);
+    }
 }
